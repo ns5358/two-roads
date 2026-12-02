@@ -1,336 +1,204 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Parallel Journeys: Boston to the Delaware vs. Egypt to Sinai</title>
-  <style>
-    :root {
-      --bg-color: #f8f6f0;
-      --card-bg: #ffffff;
-      --text-main: #2c2925;
-      --text-muted: #635d55;
-      --rev-accent: #1d3557;     /* Colonial Navy Blue */
-      --exodus-accent: #9c6644;  /* Desert Ochre / Gold */
-      --line-color: #d6cfc2;
-      --shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
-    }
 
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
+<!-- ... existing code ... -->
+            // 1. Player 1 Hero (Left Team)
+            gameState.units.push(createUnit({
+                id: 'player1',
+                playerSlot: 'p1',
+                name: player1DisplayName,
+                team: 'left',
+                isPlayer: true,
+                role: 'hero',
+                rosterIndex: 0,
+                x: gameState.bases.left.x + 115,
+                y: gameState.bases.left.y,
+                speed: 175
+            }));
 
-    body {
-      font-family: 'Georgia', serif;
-      background-color: var(--bg-color);
-      color: var(--text-main);
-      line-height: 1.6;
-      padding: 2rem 1rem 5rem;
-    }
+            // 2. Allied AI Teammates (4 AI allies -> 5v5 total)
+            const allyConfigs = [
+                { role: 'attacker', offsetX: 155, offsetY: -185, speed: 162 },
+                { role: 'attacker', offsetX: 155, offsetY: 185, speed: 160 },
+                { role: 'defender', offsetX: 165, offsetY: -125, speed: 156 },
+                { role: 'interceptor', offsetX: 225, offsetY: 0, speed: 165 }
+            ];
 
-    /* Header Section */
-    header {
-      text-align: center;
-      max-width: 850px;
-      margin: 0 auto 3.5rem;
-    }
+            allyConfigs.forEach((cfg, idx) => {
+                const allyName = leftAiNames[idx % leftAiNames.length];
+                gameState.units.push(createUnit({
+                    id: `ally_${idx}`,
+                    playerSlot: null,
+                    name: allyName,
+                    team: 'left',
+                    isPlayer: false,
+                    role: cfg.role,
+                    rosterIndex: idx + 1,
+                    x: gameState.bases.left.x + cfg.offsetX,
+                    y: gameState.bases.left.y + cfg.offsetY,
+                    speed: cfg.speed
+                }));
+            });
 
-    header h1 {
-      font-size: 2.3rem;
-      margin-bottom: 0.75rem;
-      letter-spacing: -0.5px;
-    }
+            // 3. Right Team (Player 2 Hero if 2P mode + AI teammates)
+            if (gameState.twoPlayer) {
+                gameState.units.push(createUnit({
+                    id: 'player2',
+                    playerSlot: 'p2',
+                    name: player2DisplayName,
+                    team: 'right',
+                    isPlayer: true,
+                    role: 'hero',
+                    rosterIndex: 0,
+                    x: gameState.bases.right.x - 115,
+                    y: gameState.bases.right.y,
+                    speed: 175
+                }));
 
-    header p {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      color: var(--text-muted);
-      font-size: 1.05rem;
-    }
+                const rightAiConfigs = [
+                    { role: 'attacker', offsetX: -155, offsetY: -175, speed: 162 },
+                    { role: 'attacker', offsetX: -155, offsetY: 175, speed: 160 },
+                    { role: 'defender', offsetX: -165, offsetY: -125, speed: 156 },
+                    { role: 'defender', offsetX: -165, offsetY: 125, speed: 156 }
+                ];
 
-    /* Column Track Headers */
-    .track-headers {
-      display: grid;
-      grid-template-columns: 1fr 60px 1fr;
-      max-width: 1150px;
-      margin: 0 auto 2rem;
-      text-align: center;
-    }
+                rightAiConfigs.forEach((cfg, idx) => {
+                    const enemyName = rightAiNames[idx % rightAiNames.length];
+                    gameState.units.push(createUnit({
+                        id: `enemy_${idx}`,
+                        playerSlot: null,
+                        name: enemyName,
+                        team: 'right',
+                        isPlayer: false,
+                        role: cfg.role,
+                        rosterIndex: idx + 1,
+                        x: gameState.bases.right.x + cfg.offsetX,
+                        y: gameState.bases.right.y + cfg.offsetY,
+                        speed: cfg.speed
+                    }));
+                });
+            } else {
+                const enemyConfigs = [
+                    { role: 'attacker', offsetX: -155, offsetY: -175, speed: 162 },
+                    { role: 'attacker', offsetX: -155, offsetY: 175, speed: 160 },
+                    { role: 'defender', offsetX: -165, offsetY: -125, speed: 156 },
+                    { role: 'defender', offsetX: -165, offsetY: 125, speed: 156 },
+                    { role: 'interceptor', offsetX: -225, offsetY: 0, speed: 165 }
+                ];
 
-    .track-title {
-      padding: 0.75rem 1rem;
-      border-radius: 6px;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 1px;
-      font-size: 0.95rem;
-    }
+                enemyConfigs.forEach((cfg, idx) => {
+<!-- ... existing code ... -->
+                // Flag Base Safe-Pickup Grace (applies whenever an attacker is inside the enemy Flag Base circle)
+                const distToEnemyBase = Math.hypot(unit.x - enemyBase.x, unit.y - enemyBase.y);
+                const insideEnemyBase = distToEnemyBase <= enemyBase.radius;
+                const wasInBaseGrace = unit.baseGraceActive;
+                unit.baseGraceActive = insideEnemyBase;
 
-    .track-rev {
-      background-color: rgba(29, 53, 87, 0.1);
-      color: var(--rev-accent);
-      border-bottom: 3px solid var(--rev-accent);
-    }
+                if (carryingFlag && wasInBaseGrace && !unit.baseGraceActive) {
+                    addFloatingText(unit.x, unit.y - 34, 'LEFT FLAG BASE — RUN!', '#fbbf24');
+                    if (unit.isPlayer) {
+                        setStatusMessage(`${unit.name} left the enemy Flag Base! Sprint home to score!`, 2.8);
+                    }
+                }
 
-    .track-exodus {
-      background-color: rgba(156, 102, 68, 0.12);
-      color: var(--exodus-accent);
-      border-bottom: 3px solid var(--exodus-accent);
-    }
+                let speedMult = 1.0;
+                if (carryingFlag) speedMult *= 1.16;
+                if (unit.speedBoostTimer > 0) speedMult *= 1.28;
+                if (unit.isDashing) speedMult *= 1.52;
 
-    /* Timeline Container */
-    .timeline {
-      position: relative;
-      max-width: 1150px;
-      margin: 0 auto;
-    }
+                const currentSpeed = unit.baseSpeed * speedMult;
+                unit.vx = moveX * currentSpeed;
+                unit.vy = moveY * currentSpeed;
 
-    /* Central Vertical Spine */
-    .timeline::before {
-      content: '';
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      left: 50%;
-      width: 4px;
-      background-color: var(--line-color);
-      transform: translateX(-50%);
-      border-radius: 2px;
-    }
+                if (Math.hypot(unit.vx, unit.vy) > 5) {
+                    unit.facing = Math.atan2(unit.vy, unit.vx);
+                    unit.walkPhase += dt * (unit.isDashing ? 13 : (carryingFlag || unit.speedBoostTimer > 0 ? 10 : 8));
+<!-- ... existing code ... -->
+                if (unit.role === 'defender') {
+                    // Only chase intruders who are OUTSIDE the Flag Base circle
+                    const intruder = gameState.units.find(u =>
+                        u.team === enemySide &&
+                        !u.awaitingRespawnQuiz &&
+                        !u.baseGraceActive &&
+                        Math.hypot(u.x - homeBase.x, u.y - homeBase.y) > homeBase.radius + 10 &&
+                        ((homeSide === 'left' && u.x < midX) || (homeSide === 'right' && u.x > midX))
+                    );
+                    if (intruder) {
+                        unit.aiTargetX = intruder.x;
+                        unit.aiTargetY = intruder.y;
+                    } else {
+                        // Patrol wide midfield posts so defenders never crowd around the base circle
+                        const patrolDir = homeSide === 'left' ? 1 : -1;
+                        const laneSign = unit.tunicVariant % 2 === 0 ? -1 : 1;
+                        unit.aiTargetX = homeBase.x + patrolDir * 290;
+                        unit.aiTargetY = homeBase.y + laneSign * 210 + Math.sin(gameState.matchTime * 0.9 + unit.walkPhase) * 90;
+                    }
+                } else if (unit.role === 'interceptor') {
+                    const enemyCarrier = homeFlag.carrier;
+                    if (enemyCarrier && !enemyCarrier.baseGraceActive && Math.hypot(enemyCarrier.x - homeBase.x, enemyCarrier.y - homeBase.y) > homeBase.radius + 10) {
+                        unit.aiTargetX = enemyCarrier.x;
+                        unit.aiTargetY = enemyCarrier.y;
+                    } else {
+                        const activeRelic = gameState.relics.find(r => r.active && Math.hypot(r.x - unit.x, r.y - unit.y) < 320);
+                        if (activeRelic && unit.speedBoostTimer <= 0) {
+                            unit.aiTargetX = activeRelic.x;
+                            unit.aiTargetY = activeRelic.y;
+                        } else {
+                            unit.aiTargetX = enemyFlag.x;
+                            unit.aiTargetY = enemyFlag.y;
+                        }
+                    }
+                } else {
+<!-- ... existing code ... -->
+            // Obstacle steering avoidance
+            gameState.obstacles.forEach(obs => {
+                const odx = unit.x - obs.x;
+                const ody = unit.y - obs.y;
+                const odist = Math.hypot(odx, ody);
+                const avoidRadius = obs.radius + unit.radius + 26;
+                if (odist < avoidRadius && odist > 0.01) {
+                    const push = (avoidRadius - odist) / avoidRadius;
+                    dx += (odx / odist) * push * 1.6;
+                    dy += (ody / odist) * push * 1.6;
+                }
+            });
 
-    /* Phase Row */
-    .phase-row {
-      display: grid;
-      grid-template-columns: 1fr 60px 1fr;
-      align-items: center;
-      margin-bottom: 3.5rem;
-      position: relative;
-    }
+            // Keep defenders away from crowding their own Flag Base perimeter
+            const bdx = unit.x - homeBase.x;
+            const bdy = unit.y - homeBase.y;
+            const bdist = Math.hypot(bdx, bdy);
+            const keepOutRadius = homeBase.radius + unit.radius + 75;
+            if (bdist < keepOutRadius && bdist > 0.01) {
+                const push = (keepOutRadius - bdist) / keepOutRadius;
+                dx += (bdx / bdist) * push * 2.2;
+                dy += (bdy / bdist) * push * 2.2;
+            }
 
-    /* Center Node Badge */
-    .phase-node {
-      width: 44px;
-      height: 44px;
-      border-radius: 50%;
-      background-color: var(--text-main);
-      color: #fff;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      font-weight: bold;
-      font-size: 1rem;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      margin: 0 auto;
-      z-index: 2;
-      box-shadow: 0 0 0 6px var(--bg-color);
-    }
+            const mag = Math.hypot(dx, dy);
+            return mag > 0.01 ? { x: dx / mag, y: dy / mag } : { x: 0, y: 0 };
+        }
 
-    /* Event Cards */
-    .card {
-      background: var(--card-bg);
-      padding: 1.6rem;
-      border-radius: 8px;
-      box-shadow: var(--shadow);
-      position: relative;
-      transition: transform 0.2s ease, box-shadow 0.2s ease;
-    }
+        function resolveWorldAndObstacleCollisions(unit) {
+            const margin = unit.radius + 10;
+            unit.x = Math.max(margin, Math.min(WORLD_WIDTH - margin, unit.x));
+            unit.y = Math.max(margin, Math.min(WORLD_HEIGHT - margin, unit.y));
 
-    .card:hover {
-      transform: translateY(-3px);
-      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.09);
-    }
+            // Physical barrier: defenders cannot step inside their own Flag Base circle
+            // (so attackers inside the circle grabbing the flag cannot be entered or tagged!)
+            const ownBase = gameState.bases[unit.team];
+            if (ownBase) {
+                const bdx = unit.x - ownBase.x;
+                const bdy = unit.y - ownBase.y;
+                const bdist = Math.hypot(bdx, bdy);
+                const minBaseDist = ownBase.radius + unit.radius;
+                if (bdist < minBaseDist) {
+                    if (bdist < 0.001) {
+                        unit.x += (unit.team === 'left' ? 1 : -1) * minBaseDist;
+                    } else {
+                        const overlap = minBaseDist - bdist;
+                        unit.x += (bdx / bdist) * overlap;
+                        unit.y += (bdy / bdist) * overlap;
+                    }
+                }
+            }
 
-    .card.rev {
-      border-top: 4px solid var(--rev-accent);
-      margin-right: 1rem;
-    }
-
-    .card.exodus {
-      border-top: 4px solid var(--exodus-accent);
-      margin-left: 1rem;
-    }
-
-    .date-badge {
-      display: inline-block;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      font-size: 0.78rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.6px;
-      padding: 0.25rem 0.6rem;
-      border-radius: 4px;
-      margin-bottom: 0.65rem;
-    }
-
-    .rev .date-badge {
-      background-color: rgba(29, 53, 87, 0.1);
-      color: var(--rev-accent);
-    }
-
-    .exodus .date-badge {
-      background-color: rgba(156, 102, 68, 0.12);
-      color: var(--exodus-accent);
-    }
-
-    .card h3 {
-      font-size: 1.25rem;
-      margin-bottom: 0.5rem;
-    }
-
-    .card p {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      font-size: 0.95rem;
-      color: var(--text-muted);
-    }
-
-    .phase-label {
-      text-align: center;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      font-size: 0.8rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 1.2px;
-      color: var(--text-muted);
-      margin-bottom: 0.75rem;
-    }
-
-    /* Responsive Mobile Layout */
-    @media (max-width: 820px) {
-      .track-headers {
-        display: none;
-      }
-
-      .timeline::before {
-        left: 22px;
-      }
-
-      .phase-row {
-        grid-template-columns: 44px 1fr;
-        gap: 1rem;
-        align-items: start;
-      }
-
-      .phase-node {
-        grid-row: 1 / span 2;
-        margin-top: 0.5rem;
-      }
-
-      .card.rev,
-      .card.exodus {
-        grid-column: 2;
-        margin: 0 0 1rem 0;
-      }
-    }
-  </style>
-</head>
-<body>
-
-  <header>
-    <h1>Two Marches to Nationhood</h1>
-    <p>A parallel thematic timeline comparing George Washington’s 1775–1776 campaign from Boston to the Delaware River with the Biblical Exodus from Egypt to Mount Sinai.</p>
-  </header>
-
-  <div class="track-headers">
-    <div class="track-title track-rev">Revolutionary War (Boston → Delaware)</div>
-    <div></div>
-    <div class="track-title track-exodus">The Exodus (Egypt → Mount Sinai)</div>
-  </div>
-
-  <main class="timeline">
-
-    <!-- PHASE 1 -->
-    <div class="phase-label">Phase I: Breaking the Grip of Empire</div>
-    <div class="phase-row">
-      <article class="card rev">
-        <span class="date-badge">Apr 1775 – Mar 17, 1776</span>
-        <h3>Siege &amp; Evacuation of Boston</h3>
-        <p>Following Lexington and Concord, colonial militias besiege British-held Boston. Placing cannons from Fort Ticonderoga onto Dorchester Heights forces the British fleet to evacuate the city.</p>
-      </article>
-
-      <div class="phase-node">1</div>
-
-      <article class="card exodus">
-        <span class="date-badge">Exodus 12 • Day 1</span>
-        <h3>Passover &amp; Departure from Rameses</h3>
-        <p>After ten devastating plagues culminate in the first Passover, Pharaoh relents. Moses leads the Israelites out of Egypt, guided through the desert by a pillar of cloud and fire.</p>
-      </article>
-    </div>
-
-    <!-- PHASE 2 -->
-    <div class="phase-label">Phase II: Miraculous Escape Across Water</div>
-    <div class="phase-row">
-      <article class="card rev">
-        <span class="date-badge">August 29–30, 1776</span>
-        <h3>Night Evacuation of Brooklyn</h3>
-        <p>Defeated at the Battle of Long Island and pinned against the East River, Washington uses Marblehead mariners and a dense morning fog to ferry 9,000 troops to Manhattan undetected.</p>
-      </article>
-
-      <div class="phase-node">2</div>
-
-      <article class="card exodus">
-        <span class="date-badge">Exodus 14 • Days 4–7</span>
-        <h3>Crossing the Red Sea</h3>
-        <p>Trapped between Pharaoh's advancing chariots and the sea at Pi-hahiroth, Moses stretches his hand over the waters. Israel crosses on dry ground before the returning waves destroy their pursuers.</p>
-      </article>
-    </div>
-
-    <!-- PHASE 3 -->
-    <div class="phase-label">Phase III: Trials in the Wilderness</div>
-    <div class="phase-row">
-      <article class="card rev">
-        <span class="date-badge">Nov – Early Dec 1776</span>
-        <h3>Retreat Across New Jersey</h3>
-        <p>Driven out of New York after losing Forts Washington and Lee, the shrinking Continental Army retreats across New Jersey in freezing rain, lacking shoes, rations, and winter coats.</p>
-      </article>
-
-      <div class="phase-node">3</div>
-
-      <article class="card exodus">
-        <span class="date-badge">Exodus 15–16 • Weeks 2–6</span>
-        <h3>Wilderness of Shur &amp; Sin</h3>
-        <p>Exhausted and thirsty in the desert, the Israelites despair over scarce food and water. They are sustained by bitter water made sweet at Marah, manna from heaven, and water from a rock.</p>
-      </article>
-    </div>
-
-    <!-- PHASE 4 -->
-    <div class="phase-label">Phase IV: Tested at the Brink</div>
-    <div class="phase-row">
-      <article class="card rev">
-        <span class="date-badge">December 1776</span>
-        <h3>"The Times That Try Men's Souls"</h3>
-        <p>Encamped across the icy Delaware River in Pennsylvania, enlistments are days from expiring and desertions mount. Thomas Paine writes <em>The American Crisis</em> to rally fading morale.</p>
-      </article>
-
-      <div class="phase-node">4</div>
-
-      <article class="card exodus">
-        <span class="date-badge">Exodus 17 • Rephidim</span>
-        <h3>Battle Against the Amalekites</h3>
-        <p>Weakened from travel before reaching Sinai, Israel is ambushed by Amalek at Rephidim. Joshua leads the defense in the valley while Aaron and Hur hold up Moses's arms until victory.</p>
-      </article>
-    </div>
-
-    <!-- PHASE 5 -->
-    <div class="phase-label">Phase V: The Defining Covenant &amp; Victory</div>
-    <div class="phase-row">
-      <article class="card rev">
-        <span class="date-badge">December 25–26, 1776</span>
-        <h3>Crossing the Delaware &amp; Trenton</h3>
-        <p>On Christmas night, Washington crosses the ice-choked Delaware River in a nor'easter and captures the Hessian garrison at Trenton, rescuing the American Revolution from collapse.</p>
-      </article>
-
-      <div class="phase-node">5</div>
-
-      <article class="card exodus">
-        <span class="date-badge">Exodus 19–20 • Month 3</span>
-        <h3>Arrival &amp; Law at Mount Sinai</h3>
-        <p>Encamping at the base of Mount Sinai amid thunder and smoke, Moses ascends the mountain to receive the Ten Commandments—transforming former slaves into a covenanted nation.</p>
-      </article>
-    </div>
-
-  </main>
-
-</body>
-</html>
+            gameState.obstacles.forEach(obs => {
+<!-- ... existing code ... -->
