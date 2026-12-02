@@ -1,5 +1,926 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Historical Capture the Flag</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0b1120;
+            font-family: 'Inter', sans-serif;
+            touch-action: none;
+        }
+        .font-display {
+            font-family: 'Cinzel', serif;
+        }
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        /* Custom scrollbar for setup modal */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.6);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.4);
+            border-radius: 9999px;
+        }
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 15px rgba(250, 204, 21, 0.35); }
+            50% { box-shadow: 0 0 28px rgba(250, 204, 21, 0.75); }
+        }
+        .glow-gold {
+            animation: pulseGlow 2.4s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="text-slate-100 antialiased">
 
-<!-- ... existing code ... -->
+    <!-- Main Game Canvas -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Top HUD Overlay (Visible during active gameplay) -->
+    <div id="hudOverlay" class="hidden fixed top-0 left-0 right-0 z-20 pointer-events-none p-2 sm:p-4 flex flex-col gap-2">
+        <div class="max-w-6xl mx-auto w-full flex flex-wrap items-center justify-between gap-2 bg-slate-950/85 backdrop-blur-md border border-slate-700/70 rounded-2xl px-3 py-2 sm:px-5 sm:py-2.5 shadow-2xl">
+            <!-- Left Team Score -->
+            <div class="flex items-center gap-2.5 sm:gap-3">
+                <div id="leftTeamBadge" class="w-9 h-9 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center text-lg sm:text-xl font-bold shadow-inner border border-white/20">
+                    🇺🇸
+                </div>
+                <div>
+                    <div class="flex items-center gap-1.5">
+                        <span id="leftTeamName" class="font-display font-bold text-xs sm:text-sm tracking-wide text-blue-300">Continental Army</span>
+                        <span class="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-400/30 font-semibold">P1</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 mt-0.5">
+                        <div id="leftScorePips" class="flex gap-1"></div>
+                        <span id="leftFlagStatus" class="text-[11px] text-slate-400 ml-1">Banner Safe</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Center Match Info -->
+            <div class="flex items-center gap-3 sm:gap-5">
+                <div class="text-center">
+                    <div class="text-[10px] uppercase tracking-widest text-slate-400 font-semibold">First to 3</div>
+                    <div id="scoreText" class="font-display text-lg sm:text-2xl font-black tracking-wider text-amber-300">0 — 0</div>
+                </div>
+                <button id="menuBtn" class="pointer-events-auto px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-semibold text-slate-200 border border-slate-600/70 transition cursor-pointer">
+                    Menu
+                </button>
+            </div>
+
+            <!-- Right Team Score -->
+            <div class="flex items-center gap-2.5 sm:gap-3 text-right">
+                <div>
+                    <div class="flex items-center justify-end gap-1.5">
+                        <span id="rightTeamBadgeTag" class="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-400/30 font-semibold">AI</span>
+                        <span id="rightTeamName" class="font-display font-bold text-xs sm:text-sm tracking-wide text-rose-300">British Redcoats</span>
+                    </div>
+                    <div class="flex items-center justify-end gap-1.5 mt-0.5">
+                        <span id="rightFlagStatus" class="text-[11px] text-slate-400 mr-1">Banner Safe</span>
+                        <div id="rightScorePips" class="flex gap-1"></div>
+                    </div>
+                </div>
+                <div id="rightTeamBadge" class="w-9 h-9 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center text-lg sm:text-xl font-bold shadow-inner border border-white/20">
+                    🇬🇧
+                </div>
+            </div>
+        </div>
+
+        <!-- Tactical Event Banner -->
+        <div id="eventBanner" class="mx-auto px-4 py-1.5 rounded-full bg-slate-900/90 border border-amber-400/40 text-amber-200 text-xs sm:text-sm font-medium shadow-lg transition-opacity duration-300 opacity-0">
+            Capture the enemy banner and return it to your base!
+        </div>
+    </div>
+
+    <!-- Bottom Controls & Stamina Bar -->
+    <div id="bottomHud" class="hidden fixed bottom-3 left-3 right-3 z-20 pointer-events-none flex items-end justify-between max-w-6xl mx-auto">
+        <!-- Player 1 Status & Stamina -->
+        <div class="bg-slate-950/85 backdrop-blur-md border border-slate-700/70 rounded-2xl p-2.5 sm:p-3.5 shadow-xl flex flex-col gap-1.5 w-60 sm:w-72">
+            <div class="flex items-center justify-between text-xs">
+                <span id="p1HudName" class="font-bold text-slate-200 truncate">P1: George Washington</span>
+                <div class="flex items-center gap-1">
+                    <span id="p1RelicBadge" class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-400/40">⚡ BOOST</span>
+                    <span id="p1CarrierBadge" class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/25 text-amber-300 border border-amber-400/40">🚩 +16% SPD</span>
+                </div>
+            </div>
+            <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+                <div id="staminaBar" class="h-full bg-gradient-to-r from-emerald-400 to-teal-300 transition-all duration-75" style="width: 100%;"></div>
+            </div>
+            <div id="p1ControlsHint" class="text-[10px] text-slate-400 flex justify-between">
+                <span>Move: WASD / Arrows</span>
+                <span>Sprint: Space</span>
+            </div>
+        </div>
+
+        <!-- Player 2 Status (Visible in 2P mode) -->
+        <div id="p2HudCard" class="hidden bg-slate-950/85 backdrop-blur-md border border-rose-700/70 rounded-2xl p-2.5 sm:p-3.5 shadow-xl flex flex-col gap-1.5 w-60 sm:w-72">
+            <div class="flex items-center justify-between text-xs">
+                <span id="p2HudName" class="font-bold text-rose-200 truncate">P2: Lord Cornwallis</span>
+                <div class="flex items-center gap-1">
+                    <span id="p2RelicBadge" class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-400/40">⚡ BOOST</span>
+                    <span id="p2CarrierBadge" class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/25 text-amber-300 border border-amber-400/40">🚩 +16% SPD</span>
+                </div>
+            </div>
+            <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+                <div id="p2StaminaBar" class="h-full bg-gradient-to-r from-rose-400 to-amber-300 transition-all duration-75" style="width: 100%;"></div>
+            </div>
+            <div class="text-[10px] text-slate-400 flex justify-between">
+                <span>Move: Arrow Keys</span>
+                <span>Sprint: Enter / R-Shift</span>
+            </div>
+        </div>
+
+        <!-- Touch Sprint Button for Mobile -->
+        <button id="sprintBtn" class="pointer-events-auto sm:hidden px-5 py-4 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 active:scale-95 text-slate-950 font-extrabold text-sm tracking-wider uppercase shadow-xl border border-amber-300/60">
+            ⚡ Sprint
+        </button>
+    </div>
+
+    <!-- Trivia Question Modal (Respawn Penalty or Speed Boost Relic) -->
+    <div id="triviaModal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+        <div class="max-w-lg w-full bg-slate-900 border-2 border-amber-400/60 rounded-3xl p-5 sm:p-6 shadow-2xl">
+            <div class="flex items-center justify-between gap-2 mb-3">
+                <span id="triviaBadge" class="px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-rose-500/20 text-rose-300 border border-rose-400/40">
+                    Tagged! Answer to Respawn
+                </span>
+                <span id="triviaPlayerTag" class="text-xs font-bold text-amber-300">Player 1</span>
+            </div>
+            <h3 id="triviaFactionTitle" class="font-display text-sm sm:text-base font-bold text-slate-300 mb-1">Continental Army History</h3>
+            <p id="triviaQuestionText" class="text-base sm:text-lg font-bold text-white leading-snug mb-4">
+                Loading historical question...
+            </p>
+            <div id="triviaOptionsContainer" class="grid grid-cols-1 gap-2.5 mb-3">
+                <!-- Options injected dynamically -->
+            </div>
+            <div id="triviaFeedback" class="min-h-[24px] text-xs sm:text-sm font-semibold text-center text-amber-300"></div>
+        </div>
+    </div>
+
+    <!-- Start / Faction Selection Screen -->
+    <div id="startModal" class="fixed inset-0 z-30 flex items-center justify-center p-3 sm:p-6 bg-slate-950/80 backdrop-blur-md overflow-y-auto">
+        <div class="max-w-5xl w-full bg-slate-900/95 border border-slate-700/80 rounded-3xl p-5 sm:p-8 shadow-2xl my-auto">
+            <div class="text-center mb-5">
+                <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-semibold uppercase tracking-widest mb-2">
+                    Historical Tactical Arena
+                </div>
+                <h1 class="font-display text-2xl sm:text-4xl md:text-5xl font-black tracking-tight text-white">
+                    CAPTURE THE STANDARD
+                </h1>
+                <p class="text-slate-300 text-xs sm:text-sm max-w-2xl mx-auto mt-1.5">
+                    Steal the enemy banner inside their protected Flag Base circle, answer historical questions to earn speed boosts or respawn if tagged, and capture 3 standards to win!
+                </p>
+            </div>
+
+            <!-- Game Mode Toggle (1P vs 2P) -->
+            <div class="flex flex-wrap items-center justify-center gap-3 mb-5">
+                <button id="mode1PBtn" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border-2 border-amber-400 bg-amber-500/20 text-amber-200 transition cursor-pointer">
+                    👤 1 Player (vs AI)
+                </button>
+                <button id="mode2PBtn" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border-2 border-slate-700 bg-slate-800/70 text-slate-300 hover:border-slate-500 transition cursor-pointer">
+                    👥 2 Players (Shared Keyboard)
+                </button>
+            </div>
+
+            <!-- Step 1: Choose Your Faction -->
+            <div class="mb-5">
+                <div class="flex items-center justify-between mb-2.5">
+                    <h2 id="leftPickerHeading" class="font-display text-sm sm:text-base font-bold uppercase tracking-wider text-amber-300">
+                        1. Choose Player 1 Army / Tribe (Left Side)
+                    </h2>
+                    <span class="text-xs text-slate-400">Authentic historical commanders & attire</span>
+                </div>
+                <div id="factionGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <!-- Populated by JS -->
+                </div>
+            </div>
+
+            <!-- Step 2: Commander Name & Opposing Faction -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-6 bg-slate-950/70 p-4 rounded-2xl border border-slate-800">
+                <div>
+                    <label id="p1NameLabel" for="playerNameInput" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                        Player 1 Commander Name
+                    </label>
+                    <div class="flex gap-2">
+                        <input id="playerNameInput" type="text" maxlength="22" class="w-full bg-slate-900 border border-slate-700 focus:border-amber-400 rounded-xl px-3 py-2 text-sm text-white outline-none" placeholder="Enter historical name...">
+                        <button id="cycleNameBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold text-amber-300 whitespace-nowrap cursor-pointer" title="Cycle historical roster names">
+                            🎲 Roster
+                        </button>
+                    </div>
+                    <!-- Player 2 Name (Only shown in 2P mode) -->
+                    <div id="p2NameGroup" class="hidden mt-3">
+                        <label for="player2NameInput" class="block text-xs font-bold uppercase tracking-wider text-rose-300 mb-1.5">
+                            Player 2 Commander Name (Arrow Keys + Enter)
+                        </label>
+                        <div class="flex gap-2">
+                            <input id="player2NameInput" type="text" maxlength="22" class="w-full bg-slate-900 border border-slate-700 focus:border-rose-400 rounded-xl px-3 py-2 text-sm text-white outline-none" placeholder="Player 2 name...">
+                            <button id="cycleP2NameBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold text-rose-300 whitespace-nowrap cursor-pointer">
+                                🎲 Roster
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div>
+                    <label id="rightPickerHeading" for="opponentSelect" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                        2. Opposing Army / Tribe (Right Side)
+                    </label>
+                    <select id="opponentSelect" class="w-full bg-slate-900 border border-slate-700 focus:border-amber-400 rounded-xl px-3 py-2 text-sm text-white outline-none cursor-pointer">
+                        <!-- Populated by JS -->
+                    </select>
+                </div>
+            </div>
+
+            <!-- Rules Summary & Launch Button -->
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div class="text-xs text-slate-400 space-y-1 text-center sm:text-left">
+                    <div>🛡️ <strong class="text-slate-200">Safe Flag Circle:</strong> Enemies cannot enter their Flag Base circle while you grab the flag.</div>
+                    <div>📜 <strong class="text-slate-200">Relics & Respawn Qs:</strong> Touch glowing scrolls for speed boosts; answer history Qs to respawn!</div>
+                </div>
+                <button id="startGameBtn" class="w-full sm:w-auto px-8 py-4 rounded-2xl bg-gradient-to-r from-amber-500 via-yellow-500 to-amber-600 hover:from-amber-400 hover:to-yellow-400 active:scale-95 text-slate-950 font-display font-black text-base sm:text-lg tracking-wider uppercase shadow-xl glow-gold transition cursor-pointer">
+                    Deploy Forces ⚔️
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Victory / Defeat Modal with End-of-Match Historical Questions Review -->
+    <div id="endModal" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md overflow-y-auto">
+        <div class="max-w-2xl w-full bg-slate-900 border border-slate-700 rounded-3xl p-6 sm:p-8 text-center shadow-2xl my-auto">
+            <div id="endEmoji" class="text-5xl sm:text-6xl mb-2">🏆</div>
+            <h2 id="endTitle" class="font-display text-2xl sm:text-4xl font-black text-amber-300 mb-1">VICTORY!</h2>
+            <p id="endSubtitle" class="text-slate-300 text-sm sm:text-base mb-4">Your army captured all 3 enemy standards.</p>
+            <div class="bg-slate-950/80 rounded-2xl p-3.5 border border-slate-800 mb-5 flex justify-around text-center">
+                <div>
+                    <div class="text-xs text-slate-400">Final Score</div>
+                    <div id="endScore" class="font-display text-xl font-bold text-white">3 — 1</div>
+                </div>
+                <div>
+                    <div class="text-xs text-slate-400">Tags / Respawns</div>
+                    <div id="endTags" class="font-display text-xl font-bold text-amber-300">4</div>
+                </div>
+                <div>
+                    <div class="text-xs text-slate-400">Match Time</div>
+                    <div id="endTime" class="font-display text-xl font-bold text-emerald-300">1:45</div>
+                </div>
+            </div>
+
+            <!-- End of Game Historical Questions Review -->
+            <div class="text-left mb-6">
+                <h3 class="font-display text-sm font-bold uppercase tracking-wider text-amber-300 mb-2">
+                    📜 Historical Questions From This Battle
+                </h3>
+                <div id="endQuestionsReview" class="max-h-56 overflow-y-auto space-y-2 pr-1">
+                    <!-- Populated with asked/featured questions and answers -->
+                </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-3 justify-center">
+                <button id="playAgainBtn" class="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-display font-bold tracking-wider uppercase shadow-lg transition cursor-pointer">
+                    Play Rematch
+                </button>
+                <button id="changeTeamsBtn" class="px-6 py-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold border border-slate-600 transition cursor-pointer">
+                    Change Armies
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. HISTORICAL FACTIONS, ROSTERS & TRIVIA
+        // ==========================================
+        const FACTIONS = {
+            american: {
+                id: 'american',
+                name: 'Continental Army',
+                shortName: 'Americans',
+                era: 'Revolutionary War (1776)',
+                defaultOpponent: 'british',
+                emoji: '🇺🇸',
+                primaryColor: '#1d4ed8',
+                secondaryColor: '#f8fafc',
+                accentColor: '#eab308',
+                coatColor: '#1e3a8a',
+                coatTrim: '#dc2626',
+                trouserColor: '#f5f0e1',
+                hatType: 'tricorne',
+                weaponType: 'musket',
+                turfBase: '#274427',
+                turfAccent: '#1f361f',
+                flagBg: '#1e3a8a',
+                flagSymbol: '★13',
+                flagLabel: '13 Colonies Standard',
+                description: 'Blue regimental coats, tricorne hats, winter camp tents, river boats & cannons.',
+                roster: [
+                    'George Washington',
+                    'Marquis de Lafayette',
+                    'Nathanael Greene',
+                    'Daniel Morgan',
+                    'Henry Knox',
+                    'Baron von Steuben',
+                    'Anthony Wayne',
+                    'John Stark'
+                ],
+                questions: [
+                    {
+                        q: 'Which river did George Washington famously cross on Christmas night in 1776 to surprise Hessian forces?',
+                        options: ['The Delaware River', 'The Hudson River', 'The Potomac River', 'The Charles River'],
+                        answer: 0
+                    },
+                    {
+                        q: 'Where did the Continental Army endure a harsh winter encampment in 1777–1778 while training into a unified force?',
+                        options: ['Valley Forge', 'Fort Ticonderoga', 'Bunker Hill', 'Saratoga'],
+                        answer: 0
+                    },
+                    {
+                        q: 'Which French nobleman volunteered as a major general and became one of Washington’s closest commanders?',
+                        options: ['Marquis de Lafayette', 'Comte de Rochambeau', 'King Louis XVI', 'Charles Cornwallis'],
+                        answer: 0
+                    },
+                    {
+                        q: 'Which major 1777 American victory convinced France to formally ally with the United States?',
+                        options: ['Battle of Saratoga', 'Battle of Long Island', 'Battle of Brandywine', 'Battle of Camden'],
+                        answer: 0
+                    },
+                    {
+                        q: 'Who served as Chief of Artillery for the Continental Army and hauled cannons from Fort Ticonderoga to Boston?',
+                        options: ['Henry Knox', 'Paul Revere', 'Ethan Allen', 'Benedict Arnold'],
+                        answer: 0
+                    }
+                ]
+            },
+            british: {
+                id: 'british',
+                name: 'British Redcoats',
+                shortName: 'British',
+                era: 'Revolutionary War (1776)',
+                defaultOpponent: 'american',
+                emoji: '🇬🇧',
+                primaryColor: '#be123c',
+                secondaryColor: '#fef08a',
+                accentColor: '#facc15',
+                coatColor: '#b91c1c',
+                coatTrim: '#fef08a',
+                trouserColor: '#f8fafc',
+                hatType: 'bearskin',
+                weaponType: 'musket',
+                turfBase: '#2d4a26',
+                turfAccent: '#233b1d',
+                flagBg: '#991b1b',
+                flagSymbol: '♛',
+                flagLabel: "King's Colours",
+                description: 'Crimson coats, tall bearskin grenadier caps, Royal supply tents, ships & cannonballs.',
+                roster: [
+                    'Lord Cornwallis',
+                    'William Howe',
+                    'John Burgoyne',
+                    'Banastre Tarleton',
+                    'Henry Clinton',
+                    'Thomas Gage',
+                    'Francis Rawdon',
+                    'Patrick Ferguson'
+                ],
+                questions: [
+                    {
+                        q: 'Why were British regular infantry soldiers nicknamed "Redcoats" during the American Revolution?',
+                        options: ['Their bright scarlet/red wool regimental coats', 'They painted their muskets red', 'They carried only red flags', 'They wore red leather boots'],
+                        answer: 0
+                    },
+                    {
+                        q: 'Which British general surrendered his army at Yorktown in October 1781?',
+                        options: ['Lord Charles Cornwallis', 'General Thomas Gage', 'General John Burgoyne', 'Admiral Richard Howe'],
+                        answer: 0
+                    },
+                    {
+                        q: 'What was the standard smoothbore flintlock musket carried by British Redcoats?',
+                        options: ['The Brown Bess', 'The Springfield', 'The Kentucky Rifle', 'The Enfield Carbine'],
+                        answer: 0
+                    },
+                    {
+                        q: 'Which British general led the northern campaign from Canada that ended at Saratoga in 1777?',
+                        options: ['John Burgoyne', 'Banastre Tarleton', 'William Howe', 'Guy Carleton'],
+                        answer: 0
+                    },
+                    {
+                        q: 'Where were the first shots of the Revolutionary War fired in April 1775?',
+                        options: ['Lexington and Concord', 'Yorktown and Norfolk', 'Savannah and Charleston', 'Trenton and Princeton'],
+                        answer: 0
+                    }
+                ]
+            },
+            hebrews: {
+                id: 'hebrews',
+                name: 'Hebrews (Exodus)',
+                shortName: 'Hebrews',
+                era: 'The Exodus from Egypt',
+                defaultOpponent: 'egyptians',
+                emoji: '🕎',
+                primaryColor: '#0284c7',
+                secondaryColor: '#fef3c7',
+                accentColor: '#38bdf8',
+                coatColor: '#e7d8b1',
+                coatTrim: '#0284c7',
+                trouserColor: '#b48a5a',
+                hatType: 'headwrap',
+                weaponType: 'staff',
+                turfBase: '#b9935a',
+                turfAccent: '#9f7b45',
+                flagBg: '#0369a1',
+                flagSymbol: '✡',
+                flagLabel: 'Tribal Banner of Judah',
+                description: 'Woven tunics, Tekhelet blue sashes, nomadic tents, Red Sea shore & shepherd staffs.',
+                roster: [
+                    'Moses',
+                    'Joshua',
+                    'Caleb',
+                    'Aaron',
+                    'Hur',
+                    'Bezalel',
+                    'Eleazar',
+                    'Nahshon'
+                ],
+                questions: [
+                    {
+                        q: 'Who led the Israelites out of slavery in Egypt across the parted waters of the Red Sea?',
+                        options: ['Moses', 'Solomon', 'Gideon', 'Samson'],
+                        answer: 0
+                    },
+                    {
+                        q: 'Who served as Moses’s assistant and military commander, later leading the Israelites into Canaan?',
+                        options: ['Joshua', 'Pharaoh', 'Jethro', 'Balaam'],
+                        answer: 0
+                    },
+                    {
+                        q: 'What food mysteriously appeared on the desert ground each morning to sustain the Hebrews in the wilderness?',
+                        options: ['Manna', 'Barley loaves', 'Olive oil', 'Pomegranates'],
+                        answer: 0
+                    },
+                    {
+                        q: 'At which mountain did Moses receive the Ten Commandments?',
+                        options: ['Mount Sinai', 'Mount Carmel', 'Mount Tabor', 'Mount Hermon'],
+                        answer: 0
+                    },
+                    {
+                        q: 'Which two scouts brought back a positive report after exploring the Promised Land?',
+                        options: ['Joshua and Caleb', 'Aaron and Hur', 'Nadab and Abihu', 'Korah and Dathan'],
+                        answer: 0
+                    }
+                ]
+            },
+            egyptians: {
+                id: 'egyptians',
+                name: 'Ancient Egyptians',
+                shortName: 'Egyptians',
+                era: 'New Kingdom Egypt',
+                defaultOpponent: 'hebrews',
+                emoji: '🏺',
+                primaryColor: '#d97706',
+                secondaryColor: '#fef08a',
+                accentColor: '#f59e0b',
+                coatColor: '#d49a6a',
+                coatTrim: '#eab308',
+                trouserColor: '#f8fafc',
+                hatType: 'nemes',
+                weaponType: 'khopesh',
+                turfBase: '#c89d54',
+                turfAccent: '#b0853e',
+                flagBg: '#b45309',
+                flagSymbol: '☥',
+                flagLabel: 'Royal Standard of Pharaoh',
+                description: 'White linen kilts, gold collars, Nemes headcloths, Nile reed boats & bronze khopesh.',
+                roster: [
+                    'Pharaoh Ramses',
+                    'Thutmose',
+                    'Seti',
+                    'Ahmose',
+                    'Horemheb',
+                    'Amenhotep',
+                    'Merenptah',
+                    'Khufu'
+                ],
+                questions: [
+                    {
+                        q: 'Which great river was the lifeblood of Ancient Egyptian agriculture, travel, and civilization?',
+                        options: ['The Nile River', 'The Tigris River', 'The Jordan River', 'The Euphrates River'],
+                        answer: 0
+                    },
+                    {
+                        q: 'What was the curved bronze sickle-sword favored by Ancient Egyptian New Kingdom warriors?',
+                        options: ['The Khopesh', 'The Gladius', 'The Katana', 'The Claymore'],
+                        answer: 0
+                    },
+                    {
+                        q: 'What was the striped royal headcloth worn by Pharaohs in Ancient Egypt called?',
+                        options: ['The Nemes', 'The Tricorne', 'The Laurel Wreath', 'The Turban'],
+                        answer: 0
+                    },
+                    {
+                        q: 'What material made from Nile river reeds did Ancient Egyptians use for writing scrolls and building light boats?',
+                        options: ['Papyrus', 'Parchment', 'Bamboo', 'Silk'],
+                        answer: 0
+                    },
+                    {
+                        q: 'Which massive stone monuments in Giza served as royal tombs for Old Kingdom Pharaohs?',
+                        options: ['The Great Pyramids', 'The Hanging Gardens', 'The Parthenon', 'The Colosseum'],
+                        answer: 0
+                    }
+                ]
+            }
+        };
+
+        // ==========================================
+        // 2. AUDIO SYNTHESIZER (WEB AUDIO API)
+        // ==========================================
+        class SoundFX {
+            constructor() {
+                this.ctx = null;
+                this.enabled = true;
+            }
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+            playTone(freq, type, duration, vol = 0.12, slideTo = null) {
+                if (!this.enabled) return;
+                this.init();
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, now);
+                if (slideTo) {
+                    osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+                }
+                gain.gain.setValueAtTime(vol, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + duration);
+            }
+            pickupFlag() {
+                this.playTone(440, 'triangle', 0.12, 0.15, 660);
+                setTimeout(() => this.playTone(660, 'triangle', 0.18, 0.15, 880), 90);
+            }
+            scorePoint() {
+                [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+                    setTimeout(() => this.playTone(f, 'triangle', 0.25, 0.16), idx * 95);
+                });
+            }
+            tagPlayer() {
+                this.playTone(260, 'sawtooth', 0.22, 0.14, 110);
+            }
+            boostPickup() {
+                this.playTone(520, 'sine', 0.12, 0.15, 780);
+                setTimeout(() => this.playTone(780, 'sine', 0.2, 0.16, 1170), 80);
+            }
+            quizCorrect() {
+                this.playTone(587.33, 'triangle', 0.12, 0.15);
+                setTimeout(() => this.playTone(880, 'triangle', 0.22, 0.16), 90);
+            }
+            quizWrong() {
+                this.playTone(190, 'sawtooth', 0.25, 0.14, 140);
+            }
+            dash() {
+                this.playTone(220, 'sine', 0.14, 0.08, 420);
+            }
+        }
+        const sfx = new SoundFX();
+
+        // ==========================================
+        // 3. GAME STATE & CONFIGURATION
+        // ==========================================
+        const WORLD_WIDTH = 2200;
+        const WORLD_HEIGHT = 1300;
+        const WIN_SCORE = 3;
+
+        let selectedLeftFaction = 'american';
+        let selectedRightFaction = 'british';
+        let isTwoPlayerMode = false;
+        let rosterCycleIndex = 0;
+        let p2RosterCycleIndex = 0;
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const gameState = {
+            running: false,
+            matchTime: 0,
+            tagsCount: 0,
+            twoPlayer: false,
+            leftFaction: FACTIONS.american,
+            rightFaction: FACTIONS.british,
+            scores: { left: 0, right: 0 },
+            camera: { x: 0, y: 0 },
+            flags: {
+                left: { x: 200, y: 650, homeX: 200, homeY: 650, carrier: null, droppedTimer: 0 },
+                right: { x: 2000, y: 650, homeX: 2000, homeY: 650, carrier: null, droppedTimer: 0 }
+            },
+            bases: {
+                left: { x: 200, y: 650, radius: 98 },
+                right: { x: 2000, y: 650, radius: 98 }
+            },
+            units: [],
+            obstacles: [],
+            relics: [],
+            particles: [],
+            floatingTexts: [],
+            decorations: [],
+            askedQuestionsHistory: [],
+            activeTrivia: null
+        };
+
+        const keys = {};
+        const pointer = {
+            active: false,
+            startX: 0,
+            startY: 0,
+            currX: 0,
+            currY: 0,
+            dx: 0,
+            dy: 0
+        };
+
+        // ==========================================
+        // 4. UI INITIALIZATION & FACTION CARDS
+        // ==========================================
+        function buildCharacterPreviewSVG(faction) {
+            if (faction.id === 'american') {
+                return `<svg viewBox="0 0 64 64" class="w-12 h-12 mx-auto mb-1.5 drop-shadow">
+                    <circle cx="32" cy="36" r="14" fill="#1e3a8a" stroke="#f8fafc" stroke-width="2"/>
+                    <path d="M22 28 L42 44 M42 28 L22 44" stroke="#f8fafc" stroke-width="2.5"/>
+                    <circle cx="32" cy="18" r="8" fill="#f1c27d"/>
+                    <path d="M18 16 Q32 4 46 16 L38 20 L26 20 Z" fill="#0f172a" stroke="#eab308" stroke-width="1.2"/>
+                    <circle cx="24" cy="14" r="2" fill="#dc2626"/>
+                </svg>`;
+            }
+            if (faction.id === 'british') {
+                return `<svg viewBox="0 0 64 64" class="w-12 h-12 mx-auto mb-1.5 drop-shadow">
+                    <circle cx="32" cy="38" r="14" fill="#b91c1c" stroke="#fef08a" stroke-width="2"/>
+                    <path d="M22 30 L42 46 M42 30 L22 46" stroke="#f8fafc" stroke-width="2.5"/>
+                    <circle cx="32" cy="21" r="7.5" fill="#f1c27d"/>
+                    <rect x="24" y="4" width="16" height="15" rx="7" fill="#1c1917" stroke="#eab308" stroke-width="1.2"/>
+                </svg>`;
+            }
+            if (faction.id === 'hebrews') {
+                return `<svg viewBox="0 0 64 64" class="w-12 h-12 mx-auto mb-1.5 drop-shadow">
+                    <circle cx="32" cy="36" r="14" fill="#e7d8b1" stroke="#0284c7" stroke-width="2.5"/>
+                    <path d="M24 26 L38 46" stroke="#0284c7" stroke-width="4"/>
+                    <circle cx="32" cy="18" r="8" fill="#d99b66"/>
+                    <path d="M25 20 Q32 28 39 20" fill="#451a03"/>
+                    <path d="M22 14 Q32 6 42 14 L42 22 L39 16 L25 16 L22 22 Z" fill="#f8fafc" stroke="#0284c7" stroke-width="1.5"/>
+                </svg>`;
+            }
+            return `<svg viewBox="0 0 64 64" class="w-12 h-12 mx-auto mb-1.5 drop-shadow">
+                <circle cx="32" cy="36" r="14" fill="#c68642" stroke="#eab308" stroke-width="2.5"/>
+                <circle cx="32" cy="28" r="9" fill="none" stroke="#eab308" stroke-width="3"/>
+                <circle cx="32" cy="28" r="6" fill="none" stroke="#1d4ed8" stroke-width="2"/>
+                <circle cx="32" cy="18" r="8" fill="#c68642"/>
+                <path d="M22 14 Q32 5 42 14 L43 24 L38 24 L37 16 L27 16 L26 24 L21 24 Z" fill="#1d4ed8" stroke="#eab308" stroke-width="1.5"/>
+            </svg>`;
+        }
+
+        function renderSetupUI() {
+            const grid = document.getElementById('factionGrid');
+            grid.innerHTML = '';
+
+            Object.values(FACTIONS).forEach(faction => {
+                const isSelected = faction.id === selectedLeftFaction;
+                const card = document.createElement('button');
+                card.type = 'button';
+                card.className = `text-left p-3.5 rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between ${
+                    isSelected
+                        ? 'bg-slate-800/95 border-amber-400 shadow-lg shadow-amber-500/15 scale-[1.01]'
+                        : 'bg-slate-950/70 border-slate-800 hover:border-slate-600'
+                }`;
+                card.innerHTML = `
+                    <div>
+                        ${buildCharacterPreviewSVG(faction)}
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-lg">${faction.emoji}</span>
+                            <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                                isSelected ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-400'
+                            }">${isSelected ? 'Selected' : 'Select'}</span>
+                        </div>
+                        <div class="font-display font-bold text-sm text-white">${faction.name}</div>
+                        <div class="text-[11px] font-medium text-amber-300/90 mb-1">${faction.era}</div>
+                        <p class="text-[11px] text-slate-400 leading-snug">${faction.description}</p>
+                    </div>
+                `;
+                card.addEventListener('click', () => {
+                    selectedLeftFaction = faction.id;
+                    selectedRightFaction = faction.defaultOpponent;
+                    rosterCycleIndex = 0;
+                    document.getElementById('playerNameInput').value = faction.roster[0];
+                    if (isTwoPlayerMode) {
+                        p2RosterCycleIndex = 0;
+                        document.getElementById('player2NameInput').value = FACTIONS[selectedRightFaction].roster[0];
+                    }
+                    renderSetupUI();
+                });
+                grid.appendChild(card);
+            });
+
+            const oppSelect = document.getElementById('opponentSelect');
+            oppSelect.innerHTML = '';
+            Object.values(FACTIONS).forEach(faction => {
+                const opt = document.createElement('option');
+                opt.value = faction.id;
+                opt.textContent = `${faction.emoji} ${faction.name} (${faction.era})`;
+                if (faction.id === selectedRightFaction) opt.selected = true;
+                oppSelect.appendChild(opt);
+            });
+
+            const nameInput = document.getElementById('playerNameInput');
+            if (!nameInput.value.trim()) {
+                nameInput.value = FACTIONS[selectedLeftFaction].roster[0];
+            }
+            const p2NameInput = document.getElementById('player2NameInput');
+            if (!p2NameInput.value.trim()) {
+                p2NameInput.value = FACTIONS[selectedRightFaction].roster[0];
+            }
+        }
+
+        document.getElementById('opponentSelect').addEventListener('change', (e) => {
+            selectedRightFaction = e.target.value;
+            p2RosterCycleIndex = 0;
+            document.getElementById('player2NameInput').value = FACTIONS[selectedRightFaction].roster[0];
+        });
+
+        document.getElementById('cycleNameBtn').addEventListener('click', () => {
+            const roster = FACTIONS[selectedLeftFaction].roster;
+            rosterCycleIndex = (rosterCycleIndex + 1) % roster.length;
+            document.getElementById('playerNameInput').value = roster[rosterCycleIndex];
+        });
+
+        document.getElementById('cycleP2NameBtn').addEventListener('click', () => {
+            const roster = FACTIONS[selectedRightFaction].roster;
+            p2RosterCycleIndex = (p2RosterCycleIndex + 1) % roster.length;
+            document.getElementById('player2NameInput').value = roster[p2RosterCycleIndex];
+        });
+
+        document.getElementById('mode1PBtn').addEventListener('click', () => {
+            isTwoPlayerMode = false;
+            document.getElementById('mode1PBtn').className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border-2 border-amber-400 bg-amber-500/20 text-amber-200 transition cursor-pointer';
+            document.getElementById('mode2PBtn').className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border-2 border-slate-700 bg-slate-800/70 text-slate-300 hover:border-slate-500 transition cursor-pointer';
+            document.getElementById('p2NameGroup').classList.add('hidden');
+        });
+
+        document.getElementById('mode2PBtn').addEventListener('click', () => {
+            isTwoPlayerMode = true;
+            document.getElementById('mode2PBtn').className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border-2 border-rose-400 bg-rose-500/20 text-rose-200 transition cursor-pointer';
+            document.getElementById('mode1PBtn').className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border-2 border-slate-700 bg-slate-800/70 text-slate-300 hover:border-slate-500 transition cursor-pointer';
+            document.getElementById('p2NameGroup').classList.remove('hidden');
+            document.getElementById('player2NameInput').value = FACTIONS[selectedRightFaction].roster[p2RosterCycleIndex];
+        });
+
+        // ==========================================
+        // 5. WORLD GENERATION, OBSTACLES & RELICS
+        // ==========================================
+        function buildBattlefield() {
+            gameState.obstacles = [];
+            gameState.decorations = [];
+            gameState.relics = [];
+
+            const leftType = gameState.leftFaction.id;
+            const rightType = gameState.rightFaction.id;
+
+            // Left Side Themed Obstacles (Tents, Boats, Cannonballs, Cannons, Mesas)
+            const leftSpots = [
+                { x: 470, y: 270, r: 44, kind: leftType === 'american' || leftType === 'british' ? 'tent' : 'tribal_tent' },
+                { x: 480, y: 1030, r: 44, kind: leftType === 'american' || leftType === 'british' ? 'tent' : 'tribal_tent' },
+                { x: 740, y: 460, r: 34, kind: leftType === 'american' || leftType === 'british' ? 'cannon' : 'boat' },
+                { x: 740, y: 840, r: 30, kind: leftType === 'american' || leftType === 'british' ? 'cannonballs' : 'mesa' },
+                { x: 960, y: 260, r: 36, kind: leftType === 'american' || leftType === 'british' ? 'boat' : 'palm' },
+                { x: 960, y: 1040, r: 34, kind: leftType === 'american' || leftType === 'british' ? 'cannonballs' : 'tribal_tent' }
+            ];
+
+            // Right Side Themed Obstacles
+            const rightSpots = [
+                { x: 1730, y: 270, r: 44, kind: rightType === 'american' || rightType === 'british' ? 'tent' : (rightType === 'egyptians' ? 'pyramid' : 'tribal_tent') },
+                { x: 1720, y: 1030, r: 44, kind: rightType === 'american' || rightType === 'british' ? 'tent' : (rightType === 'egyptians' ? 'pyramid' : 'tribal_tent') },
+                { x: 1460, y: 460, r: 34, kind: rightType === 'american' || rightType === 'british' ? 'cannon' : 'boat' },
+                { x: 1460, y: 840, r: 30, kind: rightType === 'american' || rightType === 'british' ? 'cannonballs' : 'mesa' },
+                { x: 1240, y: 260, r: 36, kind: rightType === 'american' || rightType === 'british' ? 'boat' : 'palm' },
+                { x: 1240, y: 1040, r: 34, kind: rightType === 'american' || rightType === 'british' ? 'cannonballs' : 'obelisk' }
+            ];
+
+            [...leftSpots, ...rightSpots].forEach(s => {
+                gameState.obstacles.push({
+                    x: s.x,
+                    y: s.y,
+                    radius: s.r,
+                    kind: s.kind
+                });
+            });
+
+            // 4 Interactive Knowledge Relics / Supply Crates for Speed Boosts
+            const relicCoords = [
+                { x: 640, y: 650 },
+                { x: 1100, y: 310 },
+                { x: 1100, y: 990 },
+                { x: 1560, y: 650 }
+            ];
+            relicCoords.forEach((rc, idx) => {
+                gameState.relics.push({
+                    id: `relic_${idx}`,
+                    x: rc.x,
+                    y: rc.y,
+                    radius: 26,
+                    active: true,
+                    respawnTimer: 0,
+                    pulsePhase: idx * 1.4
+                });
+            });
+
+            // Ambient Ground Details
+            for (let i = 0; i < 110; i++) {
+                const gx = 80 + Math.random() * (WORLD_WIDTH - 160);
+                const gy = 60 + Math.random() * (WORLD_HEIGHT - 120);
+                const side = gx < WORLD_WIDTH / 2 ? leftType : rightType;
+                gameState.decorations.push({
+                    x: gx,
+                    y: gy,
+                    size: 4 + Math.random() * 7,
+                    sideType: side,
+                    variant: Math.floor(Math.random() * 3)
+                });
+            }
+        }
+
+        function createUnit(config) {
+            const skinTones = ['#f4c7a1', '#e8b48a', '#d99b66', '#c68642', '#eab88f'];
+            const hairColors = ['#1c1917', '#3f2305', '#5c3a21', '#78350f', '#cbd5e1'];
+            return {
+                id: config.id,
+                playerSlot: config.playerSlot || null, // 'p1', 'p2', or null
+                name: config.name,
+                team: config.team,
+                isPlayer: config.isPlayer,
+                role: config.role,
+                x: config.x,
+                y: config.y,
+                homeX: config.x,
+                homeY: config.y,
+                vx: 0,
+                vy: 0,
+                radius: config.isPlayer ? 22 : 20,
+                baseSpeed: config.speed,
+                facing: config.team === 'left' ? 0 : Math.PI,
+                walkPhase: Math.random() * Math.PI * 2,
+                stamina: 100,
+                isDashing: false,
+                awaitingRespawnQuiz: false,
+                spawnProtection: 1.5,
+                baseGraceActive: false,
+                speedBoostTimer: 0,
+                aiTargetX: config.x,
+                aiTargetY: config.y,
+                aiDecisionTimer: 0,
+                skinColor: skinTones[config.rosterIndex % skinTones.length],
+                hairColor: hairColors[config.rosterIndex % hairColors.length],
+                hasBeard: config.rosterIndex % 2 === 0,
+                tunicVariant: config.rosterIndex % 3
+            };
+        }
+
+        function spawnTeams() {
+            gameState.units = [];
+
+            const rawName = document.getElementById('playerNameInput').value.trim();
+            const player1DisplayName = rawName || gameState.leftFaction.roster[0];
+
+            const rawP2Name = document.getElementById('player2NameInput').value.trim();
+            const player2DisplayName = rawP2Name || gameState.rightFaction.roster[0];
+
+            const leftAiNames = gameState.leftFaction.roster.filter(n => n.toLowerCase() !== player1DisplayName.toLowerCase());
+            const rightAiNames = gameState.rightFaction.roster.filter(n => !gameState.twoPlayer || n.toLowerCase() !== player2DisplayName.toLowerCase());
+
             // 1. Player 1 Hero (Left Team)
             gameState.units.push(createUnit({
                 id: 'player1',
@@ -85,7 +1006,490 @@
                 ];
 
                 enemyConfigs.forEach((cfg, idx) => {
-<!-- ... existing code ... -->
+                    const enemyName = rightAiNames[idx % rightAiNames.length];
+                    gameState.units.push(createUnit({
+                        id: `enemy_${idx}`,
+                        playerSlot: null,
+                        name: enemyName,
+                        team: 'right',
+                        isPlayer: false,
+                        role: cfg.role,
+                        rosterIndex: idx,
+                        x: gameState.bases.right.x + cfg.offsetX,
+                        y: gameState.bases.right.y + cfg.offsetY,
+                        speed: cfg.speed
+                    }));
+                });
+            }
+        }
+
+        function resetFlagsToHome() {
+            gameState.flags.left.x = gameState.flags.left.homeX;
+            gameState.flags.left.y = gameState.flags.left.homeY;
+            gameState.flags.left.carrier = null;
+            gameState.flags.left.droppedTimer = 0;
+
+            gameState.flags.right.x = gameState.flags.right.homeX;
+            gameState.flags.right.y = gameState.flags.right.homeY;
+            gameState.flags.right.carrier = null;
+            gameState.flags.right.droppedTimer = 0;
+        }
+
+        // ==========================================
+        // 6. HISTORICAL TRIVIA ENGINE (RESPAWN & BOOSTS)
+        // ==========================================
+        function getRandomQuestionForFaction(faction) {
+            const pool = faction.questions;
+            const unused = pool.filter(qObj => !gameState.askedQuestionsHistory.some(h => h.q === qObj.q));
+            const chosen = unused.length > 0
+                ? unused[Math.floor(Math.random() * unused.length)]
+                : pool[Math.floor(Math.random() * pool.length)];
+
+            // Shuffle answer choices while tracking correct answer text
+            const correctText = chosen.options[chosen.answer];
+            const shuffledOptions = [...chosen.options].sort(() => Math.random() - 0.5);
+            const newAnswerIndex = shuffledOptions.indexOf(correctText);
+
+            return {
+                factionName: faction.name,
+                q: chosen.q,
+                options: shuffledOptions,
+                answer: newAnswerIndex,
+                correctText
+            };
+        }
+
+        function openTriviaPrompt(unit, purpose, relicRef = null) {
+            // If a trivia modal is already open, queue or ignore relic
+            if (gameState.activeTrivia) {
+                if (purpose === 'respawn') {
+                    // Replace boost prompt with urgent respawn prompt if needed
+                    if (gameState.activeTrivia.purpose === 'boost') {
+                        closeTriviaModal();
+                    } else {
+                        return;
+                    }
+                } else {
+                    return;
+                }
+            }
+
+            const faction = unit.team === 'left' ? gameState.leftFaction : gameState.rightFaction;
+            const qData = getRandomQuestionForFaction(faction);
+
+            // Record in match review log
+            if (!gameState.askedQuestionsHistory.some(item => item.q === qData.q)) {
+                gameState.askedQuestionsHistory.push({
+                    factionName: faction.name,
+                    q: qData.q,
+                    correctText: qData.correctText
+                });
+            }
+
+            gameState.activeTrivia = {
+                unit,
+                purpose, // 'respawn' or 'boost'
+                relicRef,
+                qData
+            };
+
+            const modal = document.getElementById('triviaModal');
+            const badge = document.getElementById('triviaBadge');
+            const playerTag = document.getElementById('triviaPlayerTag');
+            const fTitle = document.getElementById('triviaFactionTitle');
+            const qText = document.getElementById('triviaQuestionText');
+            const optionsContainer = document.getElementById('triviaOptionsContainer');
+            const feedback = document.getElementById('triviaFeedback');
+
+            if (purpose === 'respawn') {
+                badge.textContent = '⚔️ Tagged! Answer Correctly to Respawn';
+                badge.className = 'px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-rose-500/25 text-rose-300 border border-rose-400/50';
+            } else {
+                badge.textContent = '📜 Knowledge Relic! Answer for Speed Boost';
+                badge.className = 'px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-cyan-500/25 text-cyan-300 border border-cyan-400/50';
+            }
+
+            const slotLabel = unit.playerSlot === 'p2' ? 'Player 2' : 'Player 1';
+            playerTag.textContent = `${slotLabel}: ${unit.name}`;
+            fTitle.textContent = `${faction.emoji} ${faction.name} — Historical Challenge`;
+            qText.textContent = qData.q;
+            feedback.textContent = unit.playerSlot === 'p2'
+                ? 'Player 2: Press 7, 8, 9, 0 or click an answer!'
+                : 'Player 1: Press 1, 2, 3, 4 or click an answer!';
+
+            optionsContainer.innerHTML = '';
+            qData.options.forEach((optText, idx) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                const keyHint = unit.playerSlot === 'p2' ? [7, 8, 9, 0][idx] : (idx + 1);
+                btn.className = 'w-full text-left px-4 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-sm sm:text-base font-semibold text-slate-100 transition flex items-center gap-3 cursor-pointer';
+                btn.innerHTML = `<span class="w-6 h-6 rounded-lg bg-slate-950 text-amber-300 text-xs font-bold flex items-center justify-center border border-slate-700">${keyHint}</span><span>${optText}</span>`;
+                btn.addEventListener('click', () => submitTriviaAnswer(idx));
+                optionsContainer.appendChild(btn);
+            });
+
+            modal.classList.remove('hidden');
+        }
+
+        function submitTriviaAnswer(selectedIndex) {
+            if (!gameState.activeTrivia) return;
+            const { unit, purpose, relicRef, qData } = gameState.activeTrivia;
+            const feedback = document.getElementById('triviaFeedback');
+
+            if (selectedIndex === qData.answer) {
+                sfx.quizCorrect();
+                if (purpose === 'respawn') {
+                    completeUnitRespawn(unit);
+                    addFloatingText(unit.x, unit.y - 34, 'CORRECT! RESPAWNED!', '#34d399');
+                    setStatusMessage(`${unit.name} answered correctly and re-entered the battle!`, 2.6);
+                } else {
+                    unit.speedBoostTimer = 7.5;
+                    unit.stamina = 100;
+                    if (relicRef) {
+                        relicRef.active = false;
+                        relicRef.respawnTimer = 14;
+                    }
+                    spawnParticles(unit.x, unit.y, '#22d3ee', 20);
+                    addFloatingText(unit.x, unit.y - 34, '⚡ SPEED BOOST ACTIVATED!', '#22d3ee');
+                    setStatusMessage(`${unit.name} earned a +28% Speed Boost from the Historical Relic!`, 2.8);
+                }
+                closeTriviaModal();
+            } else {
+                sfx.quizWrong();
+                feedback.textContent = '❌ Not quite! Try another answer to continue!';
+                feedback.className = 'min-h-[24px] text-xs sm:text-sm font-bold text-center text-rose-400';
+            }
+        }
+
+        function closeTriviaModal() {
+            gameState.activeTrivia = null;
+            document.getElementById('triviaModal').classList.add('hidden');
+        }
+
+        function completeUnitRespawn(unit) {
+            unit.awaitingRespawnQuiz = false;
+            unit.x = unit.homeX;
+            unit.y = unit.homeY;
+            unit.vx = 0;
+            unit.vy = 0;
+            unit.spawnProtection = 1.8;
+            unit.baseGraceActive = false;
+            unit.stamina = 100;
+            spawnParticles(unit.x, unit.y, '#38bdf8', 16);
+        }
+
+        // ==========================================
+        // 7. GAME LIFECYCLE & HUD UPDATES
+        // ==========================================
+        function startGame() {
+            sfx.init();
+            gameState.twoPlayer = isTwoPlayerMode;
+            gameState.leftFaction = FACTIONS[selectedLeftFaction];
+            gameState.rightFaction = FACTIONS[selectedRightFaction];
+            gameState.scores = { left: 0, right: 0 };
+            gameState.matchTime = 0;
+            gameState.tagsCount = 0;
+            gameState.particles = [];
+            gameState.floatingTexts = [];
+            gameState.askedQuestionsHistory = [];
+            closeTriviaModal();
+
+            buildBattlefield();
+            resetFlagsToHome();
+            spawnTeams();
+
+            document.getElementById('leftTeamBadge').textContent = gameState.leftFaction.emoji;
+            document.getElementById('leftTeamBadge').style.backgroundColor = gameState.leftFaction.primaryColor;
+            document.getElementById('leftTeamName').textContent = gameState.leftFaction.name;
+
+            document.getElementById('rightTeamBadge').textContent = gameState.rightFaction.emoji;
+            document.getElementById('rightTeamBadge').style.backgroundColor = gameState.rightFaction.primaryColor;
+            document.getElementById('rightTeamName').textContent = gameState.rightFaction.name;
+            document.getElementById('rightTeamBadgeTag').textContent = gameState.twoPlayer ? 'P2' : 'AI';
+
+            const p1 = gameState.units.find(u => u.playerSlot === 'p1');
+            if (p1) {
+                document.getElementById('p1HudName').textContent = `P1: ${p1.name}`;
+            }
+
+            if (gameState.twoPlayer) {
+                const p2 = gameState.units.find(u => u.playerSlot === 'p2');
+                document.getElementById('p2HudCard').classList.remove('hidden');
+                if (p2) document.getElementById('p2HudName').textContent = `P2: ${p2.name}`;
+                document.getElementById('p1ControlsHint').innerHTML = '<span>Move: W A S D</span><span>Sprint: Space</span>';
+            } else {
+                document.getElementById('p2HudCard').classList.add('hidden');
+                document.getElementById('p1ControlsHint').innerHTML = '<span>Move: WASD / Arrows</span><span>Sprint: Space</span>';
+            }
+
+            updateHUD();
+            setStatusMessage(`Battle commenced! Capture ${gameState.rightFaction.shortName}'s banner!`, 3.5);
+
+            document.getElementById('startModal').classList.add('hidden');
+            document.getElementById('endModal').classList.add('hidden');
+            document.getElementById('hudOverlay').classList.remove('hidden');
+            document.getElementById('bottomHud').classList.remove('hidden');
+
+            gameState.running = true;
+        }
+
+        let bannerTimeout = null;
+        function setStatusMessage(msg, durationSec = 2.5) {
+            const el = document.getElementById('eventBanner');
+            el.textContent = msg;
+            el.style.opacity = '1';
+            clearTimeout(bannerTimeout);
+            bannerTimeout = setTimeout(() => {
+                el.style.opacity = '0';
+            }, durationSec * 1000);
+        }
+
+        function updateHUD() {
+            const lScore = gameState.scores.left;
+            const rScore = gameState.scores.right;
+            document.getElementById('scoreText').textContent = `${lScore} — ${rScore}`;
+
+            const leftPips = document.getElementById('leftScorePips');
+            const rightPips = document.getElementById('rightScorePips');
+            leftPips.innerHTML = '';
+            rightPips.innerHTML = '';
+
+            for (let i = 0; i < WIN_SCORE; i++) {
+                const lp = document.createElement('span');
+                lp.className = `w-2.5 h-2.5 rounded-full ${i < lScore ? 'bg-amber-400 shadow-sm shadow-amber-300' : 'bg-slate-700'}`;
+                leftPips.appendChild(lp);
+
+                const rp = document.createElement('span');
+                rp.className = `w-2.5 h-2.5 rounded-full ${i < rScore ? 'bg-amber-400 shadow-sm shadow-amber-300' : 'bg-slate-700'}`;
+                rightPips.appendChild(rp);
+            }
+
+            const lFlag = gameState.flags.left;
+            const rFlag = gameState.flags.right;
+            document.getElementById('leftFlagStatus').textContent = lFlag.carrier
+                ? `Taken by ${lFlag.carrier.name}!`
+                : (Math.hypot(lFlag.x - lFlag.homeX, lFlag.y - lFlag.homeY) > 10 ? 'Dropped!' : 'Banner Safe');
+
+            document.getElementById('rightFlagStatus').textContent = rFlag.carrier
+                ? `Carried by ${rFlag.carrier.name}!`
+                : (Math.hypot(rFlag.x - rFlag.homeX, rFlag.y - rFlag.homeY) > 10 ? 'Dropped!' : 'Banner Safe');
+
+            const p1 = gameState.units.find(u => u.playerSlot === 'p1');
+            if (p1) {
+                document.getElementById('staminaBar').style.width = `${Math.max(0, Math.min(100, p1.stamina))}%`;
+                const carrierBadge = document.getElementById('p1CarrierBadge');
+                if (gameState.flags.right.carrier === p1) {
+                    carrierBadge.classList.remove('hidden');
+                } else {
+                    carrierBadge.classList.add('hidden');
+                }
+                const relicBadge = document.getElementById('p1RelicBadge');
+                if (p1.speedBoostTimer > 0) {
+                    relicBadge.classList.remove('hidden');
+                } else {
+                    relicBadge.classList.add('hidden');
+                }
+            }
+
+            if (gameState.twoPlayer) {
+                const p2 = gameState.units.find(u => u.playerSlot === 'p2');
+                if (p2) {
+                    document.getElementById('p2StaminaBar').style.width = `${Math.max(0, Math.min(100, p2.stamina))}%`;
+                    const p2CarrierBadge = document.getElementById('p2CarrierBadge');
+                    if (gameState.flags.left.carrier === p2) {
+                        p2CarrierBadge.classList.remove('hidden');
+                    } else {
+                        p2CarrierBadge.classList.add('hidden');
+                    }
+                    const p2RelicBadge = document.getElementById('p2RelicBadge');
+                    if (p2.speedBoostTimer > 0) {
+                        p2RelicBadge.classList.remove('hidden');
+                    } else {
+                        p2RelicBadge.classList.add('hidden');
+                    }
+                }
+            }
+        }
+
+        function endGame(winnerSide) {
+            gameState.running = false;
+            closeTriviaModal();
+            const isLeftWin = winnerSide === 'left';
+            const winFaction = isLeftWin ? gameState.leftFaction : gameState.rightFaction;
+
+            document.getElementById('endEmoji').textContent = isLeftWin ? '🏆' : '⚔️';
+            document.getElementById('endTitle').textContent = gameState.twoPlayer
+                ? `${winFaction.name.toUpperCase()} WIN!`
+                : (isLeftWin ? 'GLORIOUS VICTORY!' : 'DEFEAT ON THE FIELD');
+            document.getElementById('endTitle').className = `font-display text-2xl sm:text-4xl font-black mb-1 ${
+                isLeftWin ? 'text-amber-300' : 'text-rose-400'
+            }`;
+            document.getElementById('endSubtitle').textContent = `${winFaction.name} captured ${WIN_SCORE} enemy standards!`;
+            document.getElementById('endScore').textContent = `${gameState.scores.left} — ${gameState.scores.right}`;
+            document.getElementById('endTags').textContent = `${gameState.tagsCount}`;
+
+            const mins = Math.floor(gameState.matchTime / 60);
+            const secs = Math.floor(gameState.matchTime % 60).toString().padStart(2, '0');
+            document.getElementById('endTime').textContent = `${mins}:${secs}`;
+
+            // Populate End-of-Game Historical Questions Review
+            const reviewBox = document.getElementById('endQuestionsReview');
+            reviewBox.innerHTML = '';
+
+            const reviewList = gameState.askedQuestionsHistory.length > 0
+                ? gameState.askedQuestionsHistory
+                : [
+                    ...gameState.leftFaction.questions.slice(0, 2).map(q => ({
+                        factionName: gameState.leftFaction.name,
+                        q: q.q,
+                        correctText: q.options[q.answer]
+                    })),
+                    ...gameState.rightFaction.questions.slice(0, 2).map(q => ({
+                        factionName: gameState.rightFaction.name,
+                        q: q.q,
+                        correctText: q.options[q.answer]
+                    }))
+                ];
+
+            reviewList.forEach((item, idx) => {
+                const row = document.createElement('div');
+                row.className = 'p-3 rounded-xl bg-slate-950/90 border border-slate-800 text-xs';
+                row.innerHTML = `
+                    <div class="text-amber-400 font-bold mb-0.5">Q${idx + 1} (${item.factionName})</div>
+                    <div class="text-slate-200 font-medium mb-1">${item.q}</div>
+                    <div class="text-emerald-400 font-semibold">✓ Answer: ${item.correctText}</div>
+                `;
+                reviewBox.appendChild(row);
+            });
+
+            document.getElementById('endModal').classList.remove('hidden');
+        }
+
+        // ==========================================
+        // 8. PARTICLE & FLOATING TEXT HELPERS
+        // ==========================================
+        function spawnParticles(x, y, color, count = 14) {
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 35 + Math.random() * 125;
+                gameState.particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    life: 0.4 + Math.random() * 0.35,
+                    maxLife: 0.75,
+                    size: 2.5 + Math.random() * 3.5,
+                    color
+                });
+            }
+        }
+
+        function addFloatingText(x, y, text, color = '#fbbf24') {
+            gameState.floatingTexts.push({
+                x,
+                y,
+                text,
+                color,
+                life: 1.4
+            });
+        }
+
+        // ==========================================
+        // 9. SIMULATION & AI LOGIC
+        // ==========================================
+        function update(dt) {
+            if (!gameState.running) return;
+            gameState.matchTime += dt;
+
+            const midX = WORLD_WIDTH / 2;
+
+            // Update Knowledge Relics respawn timers
+            gameState.relics.forEach(relic => {
+                relic.pulsePhase += dt * 3.2;
+                if (!relic.active) {
+                    relic.respawnTimer -= dt;
+                    if (relic.respawnTimer <= 0) {
+                        relic.active = true;
+                        spawnParticles(relic.x, relic.y, '#22d3ee', 12);
+                    }
+                }
+            });
+
+            // Update all units
+            gameState.units.forEach(unit => {
+                if (unit.spawnProtection > 0) unit.spawnProtection -= dt;
+                if (unit.speedBoostTimer > 0) unit.speedBoostTimer -= dt;
+
+                // If unit is tagged and waiting on its historical respawn question
+                if (unit.awaitingRespawnQuiz) {
+                    unit.vx = 0;
+                    unit.vy = 0;
+                    return;
+                }
+
+                let moveX = 0;
+                let moveY = 0;
+                let wantsDash = false;
+
+                if (unit.playerSlot === 'p1') {
+                    if (gameState.twoPlayer) {
+                        // P1 uses WASD + Space in 2P mode
+                        if (keys['KeyW']) moveY -= 1;
+                        if (keys['KeyS']) moveY += 1;
+                        if (keys['KeyA']) moveX -= 1;
+                        if (keys['KeyD']) moveX += 1;
+                        wantsDash = Boolean(keys['Space']);
+                    } else {
+                        // Single player supports WASD or Arrow keys + Space/Shift
+                        if (keys['KeyW'] || keys['ArrowUp']) moveY -= 1;
+                        if (keys['KeyS'] || keys['ArrowDown']) moveY += 1;
+                        if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
+                        if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+                        wantsDash = Boolean(keys['Space'] || keys['ShiftLeft'] || keys['ShiftRight']);
+                    }
+
+                    if (pointer.active && (Math.abs(pointer.dx) > 8 || Math.abs(pointer.dy) > 8)) {
+                        const len = Math.hypot(pointer.dx, pointer.dy);
+                        moveX = pointer.dx / len;
+                        moveY = pointer.dy / len;
+                    }
+                } else if (unit.playerSlot === 'p2') {
+                    // P2 uses Arrow Keys + Enter/ShiftRight
+                    if (keys['ArrowUp']) moveY -= 1;
+                    if (keys['ArrowDown']) moveY += 1;
+                    if (keys['ArrowLeft']) moveX -= 1;
+                    if (keys['ArrowRight']) moveX += 1;
+                    wantsDash = Boolean(keys['Enter'] || keys['ShiftRight']);
+                } else {
+                    const aiMove = computeAIMovement(unit, dt, midX);
+                    moveX = aiMove.x;
+                    moveY = aiMove.y;
+                    wantsDash = aiMove.dash;
+                }
+
+                const mag = Math.hypot(moveX, moveY);
+                if (mag > 0.001) {
+                    moveX /= mag;
+                    moveY /= mag;
+                }
+
+                if (wantsDash && unit.stamina > 12 && mag > 0.1) {
+                    if (!unit.isDashing && unit.isPlayer) sfx.dash();
+                    unit.isDashing = true;
+                    unit.stamina = Math.max(0, unit.stamina - 34 * dt);
+                } else {
+                    unit.isDashing = false;
+                    unit.stamina = Math.min(100, unit.stamina + 22 * dt);
+                }
+
+                const carryingFlag =
+                    (unit.team === 'left' && gameState.flags.right.carrier === unit) ||
+                    (unit.team === 'right' && gameState.flags.left.carrier === unit);
+
+                const enemySide = unit.team === 'left' ? 'right' : 'left';
+                const enemyBase = gameState.bases[enemySide];
+
                 // Flag Base Safe-Pickup Grace (applies whenever an attacker is inside the enemy Flag Base circle)
                 const distToEnemyBase = Math.hypot(unit.x - enemyBase.x, unit.y - enemyBase.y);
                 const insideEnemyBase = distToEnemyBase <= enemyBase.radius;
@@ -111,7 +1515,104 @@
                 if (Math.hypot(unit.vx, unit.vy) > 5) {
                     unit.facing = Math.atan2(unit.vy, unit.vx);
                     unit.walkPhase += dt * (unit.isDashing ? 13 : (carryingFlag || unit.speedBoostTimer > 0 ? 10 : 8));
-<!-- ... existing code ... -->
+                    if (unit.isDashing && Math.random() < 0.35) {
+                        spawnParticles(unit.x, unit.y + 10, '#fcd34d', 1);
+                    }
+                    if (carryingFlag && Math.random() < 0.3) {
+                        spawnParticles(unit.x, unit.y + 8, '#fbbf24', 1);
+                    }
+                    if (unit.speedBoostTimer > 0 && Math.random() < 0.35) {
+                        spawnParticles(unit.x, unit.y + 8, '#22d3ee', 1);
+                    }
+                }
+
+                unit.x += unit.vx * dt;
+                unit.y += unit.vy * dt;
+
+                resolveWorldAndObstacleCollisions(unit);
+
+                // Check Knowledge Relic Pickups
+                gameState.relics.forEach(relic => {
+                    if (!relic.active) return;
+                    if (Math.hypot(unit.x - relic.x, unit.y - relic.y) < unit.radius + relic.radius) {
+                        if (unit.isPlayer) {
+                            // Player answers quick historical question for speed boost
+                            sfx.boostPickup();
+                            openTriviaPrompt(unit, 'boost', relic);
+                        } else if (unit.speedBoostTimer <= 0) {
+                            // AI activates relic boost on contact
+                            relic.active = false;
+                            relic.respawnTimer = 14;
+                            unit.speedBoostTimer = 6.5;
+                            spawnParticles(relic.x, relic.y, '#22d3ee', 12);
+                            addFloatingText(unit.x, unit.y - 28, '⚡ SPEED BOOST!', '#22d3ee');
+                        }
+                    }
+                });
+            });
+
+            // Handle Tagging Collisions
+            handleTagging(midX);
+
+            // Handle Flags Pickup, Return & Capture Scoring
+            updateFlags(dt);
+
+            // Update Camera (centers on P1 in 1P mode, or midpoint between P1 & P2 in 2P mode)
+            const p1 = gameState.units.find(u => u.playerSlot === 'p1');
+            const p2 = gameState.units.find(u => u.playerSlot === 'p2');
+            if (p1 && p2) {
+                const focusX = (p1.x + p2.x) * 0.5;
+                const focusY = (p1.y + p2.y) * 0.5;
+                const targetCamX = focusX - canvas.width / 2;
+                const targetCamY = focusY - canvas.height / 2;
+                gameState.camera.x += (targetCamX - gameState.camera.x) * Math.min(1, dt * 8);
+                gameState.camera.y += (targetCamY - gameState.camera.y) * Math.min(1, dt * 8);
+            } else if (p1) {
+                const targetCamX = p1.x - canvas.width / 2;
+                const targetCamY = p1.y - canvas.height / 2;
+                gameState.camera.x += (targetCamX - gameState.camera.x) * Math.min(1, dt * 8);
+                gameState.camera.y += (targetCamY - gameState.camera.y) * Math.min(1, dt * 8);
+            }
+            gameState.camera.x = Math.max(0, Math.min(Math.max(0, WORLD_WIDTH - canvas.width), gameState.camera.x));
+            gameState.camera.y = Math.max(0, Math.min(Math.max(0, WORLD_HEIGHT - canvas.height), gameState.camera.y));
+
+            // Update Particles & Floating Text
+            gameState.particles.forEach(p => {
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.life -= dt;
+            });
+            gameState.particles = gameState.particles.filter(p => p.life > 0);
+
+            gameState.floatingTexts.forEach(ft => {
+                ft.y -= 28 * dt;
+                ft.life -= dt;
+            });
+            gameState.floatingTexts = gameState.floatingTexts.filter(ft => ft.life > 0);
+
+            updateHUD();
+        }
+
+        function computeAIMovement(unit, dt, midX) {
+            const homeSide = unit.team;
+            const enemySide = homeSide === 'left' ? 'right' : 'left';
+            const homeFlag = gameState.flags[homeSide];
+            const enemyFlag = gameState.flags[enemySide];
+            const homeBase = gameState.bases[homeSide];
+
+            unit.aiDecisionTimer -= dt;
+            let wantsDash = false;
+
+            const carryingEnemyFlag = enemyFlag.carrier === unit;
+
+            if (carryingEnemyFlag) {
+                unit.aiTargetX = homeBase.x;
+                unit.aiTargetY = homeBase.y;
+                const nearestEnemy = findNearestEnemy(unit, 190);
+                if (nearestEnemy && !unit.baseGraceActive && unit.stamina > 35) wantsDash = true;
+            } else if (unit.aiDecisionTimer <= 0) {
+                unit.aiDecisionTimer = 0.28 + Math.random() * 0.25;
+
                 if (unit.role === 'defender') {
                     // Only chase intruders who are OUTSIDE the Flag Base circle
                     const intruder = gameState.units.find(u =>
@@ -147,7 +1648,38 @@
                         }
                     }
                 } else {
-<!-- ... existing code ... -->
+                    const activeRelic = gameState.relics.find(r => r.active && Math.hypot(r.x - unit.x, r.y - unit.y) < 280);
+                    if (activeRelic && unit.speedBoostTimer <= 0) {
+                        unit.aiTargetX = activeRelic.x;
+                        unit.aiTargetY = activeRelic.y;
+                    } else if (!enemyFlag.carrier) {
+                        unit.aiTargetX = enemyFlag.x;
+                        unit.aiTargetY = enemyFlag.y;
+                    } else {
+                        const laneOffset = unit.id.endsWith('0') ? -150 : 150;
+                        unit.aiTargetX = enemyFlag.carrier.x + (homeSide === 'left' ? -55 : 55);
+                        unit.aiTargetY = Math.max(120, Math.min(WORLD_HEIGHT - 120, enemyFlag.carrier.y + laneOffset));
+                    }
+                }
+            }
+
+            let dx = unit.aiTargetX - unit.x;
+            let dy = unit.aiTargetY - unit.y;
+
+            // Evasion when in enemy territory without Flag Base protection
+            const inEnemyTerritory = (homeSide === 'left' && unit.x > midX) || (homeSide === 'right' && unit.x < midX);
+            if (inEnemyTerritory && !unit.baseGraceActive) {
+                const threat = findNearestEnemy(unit, 150);
+                if (threat) {
+                    const awayX = unit.x - threat.x;
+                    const awayY = unit.y - threat.y;
+                    const d = Math.hypot(awayX, awayY) || 1;
+                    dx += (awayX / d) * 200;
+                    dy += (awayY / d) * 200;
+                    if (unit.stamina > 45) wantsDash = true;
+                }
+            }
+
             // Obstacle steering avoidance
             gameState.obstacles.forEach(obs => {
                 const odx = unit.x - obs.x;
@@ -173,7 +1705,21 @@
             }
 
             const mag = Math.hypot(dx, dy);
-            return mag > 0.01 ? { x: dx / mag, y: dy / mag } : { x: 0, y: 0 };
+            return mag > 0.01 ? { x: dx / mag, y: dy / mag, dash: wantsDash } : { x: 0, y: 0, dash: false };
+        }
+
+        function findNearestEnemy(unit, maxRange) {
+            let best = null;
+            let bestDist = maxRange;
+            gameState.units.forEach(other => {
+                if (other.team === unit.team || other.awaitingRespawnQuiz) return;
+                const d = Math.hypot(other.x - unit.x, other.y - unit.y);
+                if (d < bestDist) {
+                    bestDist = d;
+                    best = other;
+                }
+            });
+            return best;
         }
 
         function resolveWorldAndObstacleCollisions(unit) {
@@ -201,4 +1747,1007 @@
             }
 
             gameState.obstacles.forEach(obs => {
-<!-- ... existing code ... -->
+                const dx = unit.x - obs.x;
+                const dy = unit.y - obs.y;
+                const dist = Math.hypot(dx, dy);
+                const minDist = obs.radius + unit.radius;
+                if (dist < minDist) {
+                    if (dist < 0.001) {
+                        unit.x += minDist;
+                    } else {
+                        const overlap = minDist - dist;
+                        unit.x += (dx / dist) * overlap;
+                        unit.y += (dy / dist) * overlap;
+                    }
+                }
+            });
+        }
+
+        function handleTagging(midX) {
+            const leftUnits = gameState.units.filter(u => u.team === 'left' && !u.awaitingRespawnQuiz);
+            const rightUnits = gameState.units.filter(u => u.team === 'right' && !u.awaitingRespawnQuiz);
+
+            leftUnits.forEach(lu => {
+                rightUnits.forEach(ru => {
+                    if (lu.awaitingRespawnQuiz || ru.awaitingRespawnQuiz) return;
+                    const dist = Math.hypot(lu.x - ru.x, lu.y - ru.y);
+                    if (dist < lu.radius + ru.radius - 2) {
+                        // Left side territory: Right unit gets tagged unless protected
+                        if (lu.x < midX && ru.x < midX && ru.spawnProtection <= 0 && !ru.baseGraceActive) {
+                            tagUnit(ru, lu);
+                        }
+                        // Right side territory: Left unit gets tagged unless protected
+                        else if (lu.x > midX && ru.x > midX && lu.spawnProtection <= 0 && !lu.baseGraceActive) {
+                            tagUnit(lu, ru);
+                        }
+                    }
+                });
+            });
+        }
+
+        function tagUnit(victim, tagger) {
+            // Drop any carried flag
+            ['left', 'right'].forEach(side => {
+                if (gameState.flags[side].carrier === victim) {
+                    gameState.flags[side].carrier = null;
+                    gameState.flags[side].droppedTimer = 10;
+                    addFloatingText(victim.x, victim.y - 30, 'BANNER DROPPED!', '#f87171');
+                }
+            });
+
+            victim.baseGraceActive = false;
+            victim.speedBoostTimer = 0;
+            gameState.tagsCount++;
+            sfx.tagPlayer();
+            spawnParticles(victim.x, victim.y, '#ef4444', 18);
+
+            if (victim.isPlayer) {
+                // Player must answer a historical question to respawn!
+                victim.awaitingRespawnQuiz = true;
+                addFloatingText(victim.x, victim.y - 24, `TAGGED BY ${tagger.name.toUpperCase()}!`, '#fda4af');
+                setStatusMessage(`${victim.name} was tagged by ${tagger.name}! Answer the history question to respawn!`, 3.2);
+                openTriviaPrompt(victim, 'respawn');
+            } else {
+                // AI units take a 4-second study delay before respawning back on their side
+                victim.awaitingRespawnQuiz = true;
+                addFloatingText(victim.x, victim.y - 24, `${victim.name} TAGGED!`, '#fda4af');
+                setTimeout(() => {
+                    if (gameState.running && victim.awaitingRespawnQuiz) {
+                        completeUnitRespawn(victim);
+                    }
+                }, 4000);
+            }
+        }
+
+        function updateFlags(dt) {
+            ['left', 'right'].forEach(flagSide => {
+                const flag = gameState.flags[flagSide];
+                const enemySide = flagSide === 'left' ? 'right' : 'left';
+                const enemyBase = gameState.bases[enemySide];
+
+                if (flag.carrier) {
+                    flag.x = flag.carrier.x;
+                    flag.y = flag.carrier.y - 12;
+
+                    const distToScore = Math.hypot(flag.carrier.x - enemyBase.x, flag.carrier.y - enemyBase.y);
+                    if (distToScore < enemyBase.radius - 10) {
+                        const scorer = flag.carrier;
+                        gameState.scores[enemySide]++;
+                        sfx.scorePoint();
+                        spawnParticles(enemyBase.x, enemyBase.y, '#facc15', 35);
+                        addFloatingText(enemyBase.x, enemyBase.y - 40, `${scorer.name.toUpperCase()} SCORED!`, '#fde047');
+
+                        const scoringFaction = enemySide === 'left' ? gameState.leftFaction : gameState.rightFaction;
+                        setStatusMessage(`${scorer.name} (${scoringFaction.name}) captured the standard!`, 3.5);
+
+                        resetFlagsToHome();
+
+                        if (gameState.scores[enemySide] >= WIN_SCORE) {
+                            setTimeout(() => endGame(enemySide), 500);
+                        }
+                    }
+                } else {
+                    const isAtHome = Math.hypot(flag.x - flag.homeX, flag.y - flag.homeY) < 8;
+                    if (!isAtHome) {
+                        flag.droppedTimer -= dt;
+                        if (flag.droppedTimer <= 0) {
+                            flag.x = flag.homeX;
+                            flag.y = flag.homeY;
+                            addFloatingText(flag.homeX, flag.homeY - 30, 'BANNER RETURNED!', '#38bdf8');
+                        }
+                    }
+
+                    gameState.units.forEach(u => {
+                        if (flag.carrier || u.awaitingRespawnQuiz) return;
+                        const dist = Math.hypot(u.x - flag.x, u.y - flag.y);
+                        if (dist < u.radius + 26) {
+                            if (u.team === enemySide) {
+                                flag.carrier = u;
+                                const ownBase = gameState.bases[flagSide];
+                                if (Math.hypot(u.x - ownBase.x, u.y - ownBase.y) <= ownBase.radius) {
+                                    u.baseGraceActive = true;
+                                }
+                                sfx.pickupFlag();
+                                spawnParticles(flag.x, flag.y, '#fbbf24', 18);
+                                addFloatingText(u.x, u.y - 30, 'BANNER TAKEN! +16% SPD!', '#fbbf24');
+                                setStatusMessage(`${u.name} seized the banner! Protected until leaving the Flag Base circle!`, 3.2);
+                            } else if (u.team === flagSide && !isAtHome) {
+                                flag.x = flag.homeX;
+                                flag.y = flag.homeY;
+                                flag.droppedTimer = 0;
+                                sfx.quizCorrect();
+                                spawnParticles(flag.homeX, flag.homeY, '#34d399', 16);
+                                addFloatingText(u.x, u.y - 28, `${u.name} RETURNED BANNER!`, '#34d399');
+                            }
+                        }
+                    });
+                }
+            });
+        }
+
+        // ==========================================
+        // 10. RENDERING ENGINE (BACKGROUNDS, OBSTACLES, HUMAN FIGURES & HUD)
+        // ==========================================
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        function drawFactionTerrain(side, xStart, width, faction) {
+            const grad = ctx.createLinearGradient(xStart, 0, xStart + width, WORLD_HEIGHT);
+            grad.addColorStop(0, faction.turfBase);
+            grad.addColorStop(1, faction.turfAccent);
+            ctx.fillStyle = grad;
+            ctx.fillRect(xStart, 0, width, WORLD_HEIGHT);
+
+            if (faction.id === 'american') {
+                // Delaware River shore strip along far left/outer edge
+                const riverX = side === 'left' ? 0 : WORLD_WIDTH - 95;
+                ctx.fillStyle = '#1e3a5f';
+                ctx.fillRect(riverX, 0, 95, WORLD_HEIGHT);
+                ctx.strokeStyle = 'rgba(147, 197, 253, 0.25)';
+                ctx.lineWidth = 2;
+                for (let wy = 40; wy < WORLD_HEIGHT; wy += 85) {
+                    ctx.beginPath();
+                    ctx.moveTo(riverX + 18, wy);
+                    ctx.quadraticCurveTo(riverX + 48, wy + 18, riverX + 75, wy);
+                    ctx.stroke();
+                }
+                // Dirt encampment trail
+                ctx.strokeStyle = 'rgba(120, 85, 50, 0.35)';
+                ctx.lineWidth = 42;
+                ctx.beginPath();
+                ctx.moveTo(side === 'left' ? 180 : WORLD_WIDTH - 180, 650);
+                ctx.quadraticCurveTo(side === 'left' ? 620 : WORLD_WIDTH - 620, 380, WORLD_WIDTH / 2, 650);
+                ctx.stroke();
+            } else if (faction.id === 'british') {
+                // Formal manicured Royal parade turf stripes
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.035)';
+                for (let sy = 0; sy < WORLD_HEIGHT; sy += 130) {
+                    ctx.fillRect(xStart, sy, width, 65);
+                }
+                // Stone garrison road
+                ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+                ctx.lineWidth = 38;
+                ctx.beginPath();
+                ctx.moveTo(side === 'left' ? 180 : WORLD_WIDTH - 180, 650);
+                ctx.lineTo(WORLD_WIDTH / 2, 650);
+                ctx.stroke();
+            } else if (faction.id === 'hebrews') {
+                // Red Sea parted shore along outer edge
+                const seaX = side === 'left' ? 0 : WORLD_WIDTH - 95;
+                ctx.fillStyle = '#0369a1';
+                ctx.fillRect(seaX, 0, 95, WORLD_HEIGHT);
+                ctx.strokeStyle = 'rgba(186, 230, 253, 0.35)';
+                ctx.lineWidth = 2.5;
+                for (let wy = 30; wy < WORLD_HEIGHT; wy += 70) {
+                    ctx.beginPath();
+                    ctx.moveTo(seaX + 15, wy);
+                    ctx.quadraticCurveTo(seaX + 45, wy - 14, seaX + 80, wy);
+                    ctx.stroke();
+                }
+                // Desert caravan sand ripples
+                ctx.strokeStyle = 'rgba(254, 243, 199, 0.14)';
+                ctx.lineWidth = 3;
+                for (let dy = 120; dy < WORLD_HEIGHT; dy += 160) {
+                    ctx.beginPath();
+                    ctx.moveTo(xStart + 110, dy);
+                    ctx.quadraticCurveTo(xStart + width * 0.5, dy - 26, xStart + width - 40, dy);
+                    ctx.stroke();
+                }
+            } else if (faction.id === 'egyptians') {
+                // Nile River fertile green bank & blue water along outer edge
+                const nileX = side === 'left' ? 0 : WORLD_WIDTH - 95;
+                ctx.fillStyle = '#1d4ed8';
+                ctx.fillRect(nileX, 0, 95, WORLD_HEIGHT);
+                ctx.fillStyle = 'rgba(34, 197, 94, 0.22)';
+                ctx.fillRect(side === 'left' ? 95 : WORLD_WIDTH - 135, 0, 40, WORLD_HEIGHT);
+                // Sandstone temple causeway
+                ctx.fillStyle = 'rgba(234, 179, 8, 0.14)';
+                ctx.fillRect(xStart + 95, 610, width - 95, 80);
+            }
+        }
+
+        function drawBattlefield() {
+            const midX = WORLD_WIDTH / 2;
+            drawFactionTerrain('left', 0, midX, gameState.leftFaction);
+            drawFactionTerrain('right', midX, midX, gameState.rightFaction);
+
+            // Ground ambient details
+            gameState.decorations.forEach(d => {
+                ctx.save();
+                ctx.translate(d.x, d.y);
+                if (d.sideType === 'american' || d.sideType === 'british') {
+                    ctx.fillStyle = d.variant === 0 ? 'rgba(22, 101, 52, 0.5)' : 'rgba(15, 23, 42, 0.18)';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, d.size, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    ctx.strokeStyle = 'rgba(254, 243, 199, 0.2)';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(-d.size * 1.5, 0);
+                    ctx.quadraticCurveTo(0, -d.size, d.size * 1.5, 0);
+                    ctx.stroke();
+                }
+                ctx.restore();
+            });
+
+            // Center Battlefield Border Line
+            ctx.save();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+            ctx.lineWidth = 4;
+            ctx.setLineDash([20, 16]);
+            ctx.beginPath();
+            ctx.moveTo(midX, 0);
+            ctx.lineTo(midX, WORLD_HEIGHT);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+            ctx.beginPath();
+            ctx.arc(midX, WORLD_HEIGHT / 2, 46, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(250, 204, 21, 0.65)';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+            ctx.fillStyle = '#fde047';
+            ctx.font = '700 11px Cinzel, serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('FRONT', midX, WORLD_HEIGHT / 2 - 7);
+            ctx.fillText('LINE', midX, WORLD_HEIGHT / 2 + 8);
+            ctx.restore();
+        }
+
+        function drawBases() {
+            ['left', 'right'].forEach(side => {
+                const base = gameState.bases[side];
+                const faction = side === 'left' ? gameState.leftFaction : gameState.rightFaction;
+
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(base.x, base.y, base.radius, 0, Math.PI * 2);
+                ctx.fillStyle = faction.primaryColor + '33';
+                ctx.fill();
+                ctx.lineWidth = 4;
+                ctx.strokeStyle = faction.accentColor;
+                ctx.stroke();
+
+                // Inner Safe-Zone Ring Indicator
+                ctx.beginPath();
+                ctx.arc(base.x, base.y, base.radius - 10, 0, Math.PI * 2);
+                ctx.setLineDash([8, 6]);
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = '#38bdf8';
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                ctx.fillStyle = '#f8fafc';
+                ctx.font = '700 12px Cinzel, serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('SAFE FLAG BASE', base.x, base.y + base.radius + 18);
+                ctx.restore();
+            });
+        }
+
+        function drawObstacles() {
+            gameState.obstacles.forEach(obs => {
+                ctx.save();
+                ctx.translate(obs.x, obs.y);
+
+                // Drop Shadow
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+                ctx.beginPath();
+                ctx.ellipse(4, 7, obs.radius, obs.radius * 0.85, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (obs.kind === 'tent') {
+                    // Revolutionary War Canvas Ridge Tent
+                    ctx.fillStyle = '#f1f5f9';
+                    ctx.beginPath();
+                    ctx.moveTo(-obs.radius, obs.radius * 0.65);
+                    ctx.lineTo(0, -obs.radius * 0.85);
+                    ctx.lineTo(obs.radius, obs.radius * 0.65);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.strokeStyle = '#94a3b8';
+                    ctx.lineWidth = 2.5;
+                    ctx.stroke();
+                    // Tent dark entrance flap
+                    ctx.fillStyle = '#1e293b';
+                    ctx.beginPath();
+                    ctx.moveTo(-10, obs.radius * 0.65);
+                    ctx.lineTo(0, -4);
+                    ctx.lineTo(10, obs.radius * 0.65);
+                    ctx.closePath();
+                    ctx.fill();
+                } else if (obs.kind === 'tribal_tent') {
+                    // Exodus Woven Nomadic Pavilion Tent
+                    ctx.fillStyle = '#92400e';
+                    ctx.beginPath();
+                    ctx.moveTo(-obs.radius, obs.radius * 0.6);
+                    ctx.quadraticCurveTo(0, -obs.radius * 0.9, obs.radius, obs.radius * 0.6);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.strokeStyle = '#fef3c7';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                    // Striped woven band
+                    ctx.strokeStyle = '#0284c7';
+                    ctx.lineWidth = 4;
+                    ctx.beginPath();
+                    ctx.moveTo(-obs.radius * 0.72, 4);
+                    ctx.lineTo(obs.radius * 0.72, 4);
+                    ctx.stroke();
+                } else if (obs.kind === 'boat') {
+                    // Wooden Riverboat / Nile Reed Barge
+                    ctx.fillStyle = '#78350f';
+                    ctx.beginPath();
+                    ctx.ellipse(0, 0, obs.radius * 1.15, obs.radius * 0.55, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = '#d97706';
+                    ctx.lineWidth = 2.5;
+                    ctx.stroke();
+                    // Wooden benches
+                    ctx.strokeStyle = '#451a03';
+                    ctx.lineWidth = 3;
+                    [-14, 0, 14].forEach(bx => {
+                        ctx.beginPath();
+                        ctx.moveTo(bx, -obs.radius * 0.42);
+                        ctx.lineTo(bx, obs.radius * 0.42);
+                        ctx.stroke();
+                    });
+                } else if (obs.kind === 'cannonballs') {
+                    // Stacked Iron Cannonball Pyramid
+                    ctx.fillStyle = '#475569';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, obs.radius * 0.85, 0, Math.PI * 2);
+                    ctx.fill();
+                    const balls = [
+                        { x: -11, y: 8 }, { x: 0, y: 8 }, { x: 11, y: 8 },
+                        { x: -6, y: -3 }, { x: 6, y: -3 }, { x: 0, y: -13 }
+                    ];
+                    balls.forEach(b => {
+                        ctx.fillStyle = '#0f172a';
+                        ctx.beginPath();
+                        ctx.arc(b.x, b.y, 7.5, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.fillStyle = '#94a3b8';
+                        ctx.beginPath();
+                        ctx.arc(b.x - 2, b.y - 2, 2, 0, Math.PI * 2);
+                        ctx.fill();
+                    });
+                } else if (obs.kind === 'cannon') {
+                    // Field Artillery Cannon
+                    ctx.fillStyle = '#78350f';
+                    ctx.fillRect(-20, -14, 40, 28);
+                    ctx.fillStyle = '#1e293b';
+                    ctx.beginPath();
+                    ctx.roundRect(-24, -7, 48, 14, 4);
+                    ctx.fill();
+                    ctx.strokeStyle = '#facc15';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(-22, -6, 44, 12);
+                } else if (obs.kind === 'pyramid') {
+                    // Ancient Egyptian Stone Pyramid
+                    ctx.fillStyle = '#eab308';
+                    ctx.beginPath();
+                    ctx.moveTo(0, -obs.radius);
+                    ctx.lineTo(obs.radius, obs.radius * 0.8);
+                    ctx.lineTo(-obs.radius, obs.radius * 0.8);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.fillStyle = '#ca8a04';
+                    ctx.beginPath();
+                    ctx.moveTo(0, -obs.radius);
+                    ctx.lineTo(obs.radius, obs.radius * 0.8);
+                    ctx.lineTo(0, obs.radius * 0.8);
+                    ctx.closePath();
+                    ctx.fill();
+                } else if (obs.kind === 'obelisk') {
+                    // Egyptian Granite Obelisk
+                    ctx.fillStyle = '#d97706';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, obs.radius * 0.8, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#fef08a';
+                    ctx.fillRect(-10, -10, 20, 20);
+                } else if (obs.kind === 'palm') {
+                    // Desert Oasis Palm Tree
+                    ctx.fillStyle = '#78350f';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 9, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#15803d';
+                    for (let i = 0; i < 6; i++) {
+                        ctx.save();
+                        ctx.rotate((i * Math.PI) / 3);
+                        ctx.beginPath();
+                        ctx.ellipse(18, 0, 18, 7, 0, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.restore();
+                    }
+                } else {
+                    // Desert Sandstone Mesa
+                    ctx.fillStyle = '#a16207';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, obs.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = '#713f12';
+                    ctx.lineWidth = 3;
+                    ctx.stroke();
+                }
+
+                ctx.restore();
+            });
+        }
+
+        function drawRelics() {
+            gameState.relics.forEach(relic => {
+                if (!relic.active) return;
+                ctx.save();
+                ctx.translate(relic.x, relic.y);
+
+                const glowRadius = relic.radius + 6 + Math.sin(relic.pulsePhase) * 4;
+                ctx.fillStyle = 'rgba(34, 211, 238, 0.22)';
+                ctx.beginPath();
+                ctx.arc(0, 0, glowRadius, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = '#22d3ee';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.arc(0, 0, relic.radius, 0, Math.PI * 2);
+                ctx.stroke();
+
+                // Parchment Scroll Icon
+                ctx.fillStyle = '#fef3c7';
+                ctx.beginPath();
+                ctx.roundRect(-12, -14, 24, 28, 4);
+                ctx.fill();
+                ctx.strokeStyle = '#b45309';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                ctx.fillStyle = '#0f172a';
+                ctx.font = '800 13px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('?', 0, 1);
+
+                ctx.fillStyle = '#a5f3fc';
+                ctx.font = '700 10px Inter, sans-serif';
+                ctx.fillText('BOOST Q', 0, -relic.radius - 10);
+
+                ctx.restore();
+            });
+        }
+
+        function drawFlags() {
+            ['left', 'right'].forEach(side => {
+                const flag = gameState.flags[side];
+                const faction = side === 'left' ? gameState.leftFaction : gameState.rightFaction;
+
+                ctx.save();
+                ctx.translate(flag.x, flag.y);
+
+                const wave = Math.sin(gameState.matchTime * 6) * 4;
+
+                // Ground glow when dropped
+                if (!flag.carrier && Math.hypot(flag.x - flag.homeX, flag.y - flag.homeY) > 10) {
+                    ctx.fillStyle = 'rgba(250, 204, 21, 0.25)';
+                    ctx.beginPath();
+                    ctx.arc(0, 8, 28, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                // Flagpole
+                ctx.strokeStyle = '#fde68a';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(0, 14);
+                ctx.lineTo(0, -34);
+                ctx.stroke();
+
+                // Finial spearhead
+                ctx.fillStyle = '#facc15';
+                ctx.beginPath();
+                ctx.arc(0, -36, 4.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Waving Banner Cloth
+                ctx.fillStyle = faction.flagBg;
+                ctx.beginPath();
+                ctx.moveTo(0, -34);
+                ctx.quadraticCurveTo(18, -38 + wave, 36, -32 + wave);
+                ctx.lineTo(36, -12 + wave);
+                ctx.quadraticCurveTo(18, -18 + wave, 0, -14);
+                ctx.closePath();
+                ctx.fill();
+                ctx.strokeStyle = faction.accentColor;
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                // Flag Emblem
+                ctx.fillStyle = '#fef08a';
+                ctx.font = 'bold 11px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(faction.flagSymbol, 18, -23 + wave * 0.7);
+
+                ctx.restore();
+            });
+        }
+
+        function drawUnits() {
+            const sortedUnits = [...gameState.units].sort((a, b) => a.y - b.y);
+
+            sortedUnits.forEach(unit => {
+                if (unit.awaitingRespawnQuiz) return;
+
+                const faction = unit.team === 'left' ? gameState.leftFaction : gameState.rightFaction;
+                const isCarryingFlag =
+                    (unit.team === 'left' && gameState.flags.right.carrier === unit) ||
+                    (unit.team === 'right' && gameState.flags.left.carrier === unit);
+
+                ctx.save();
+                ctx.translate(unit.x, unit.y);
+
+                // Player Highlight Ring
+                if (unit.isPlayer) {
+                    ctx.strokeStyle = unit.playerSlot === 'p2' ? 'rgba(251, 113, 133, 0.9)' : 'rgba(250, 204, 21, 0.9)';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.arc(0, 4, unit.radius + 8, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+
+                // Speed Boost Aura
+                if (unit.speedBoostTimer > 0) {
+                    ctx.strokeStyle = 'rgba(34, 211, 238, 0.85)';
+                    ctx.lineWidth = 2.5;
+                    ctx.setLineDash([5, 4]);
+                    ctx.beginPath();
+                    ctx.arc(0, 4, unit.radius + 11, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+
+                // Flag Base Safe-Pickup Shield Aura
+                if (unit.baseGraceActive) {
+                    ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, unit.radius + 13, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = '#38bdf8';
+                    ctx.lineWidth = 2.5;
+                    ctx.stroke();
+                }
+
+                // Flag Carrier Gold Ring
+                if (isCarryingFlag) {
+                    ctx.strokeStyle = '#fbbf24';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.arc(0, 4, unit.radius + 6, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+
+                // Ground Shadow
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+                ctx.beginPath();
+                ctx.ellipse(0, 14, 15, 7, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                const stride = Math.sin(unit.walkPhase) * 5.5;
+                const dirSign = Math.cos(unit.facing) >= 0 ? 1 : -1;
+
+                // Articulated Legs & Boots/Sandals
+                ctx.lineWidth = 5;
+                ctx.lineCap = 'round';
+                ctx.strokeStyle = faction.trouserColor;
+                // Left Leg
+                ctx.beginPath();
+                ctx.moveTo(-4, 4);
+                ctx.lineTo(-5 - stride * 0.6, 15);
+                ctx.stroke();
+                // Right Leg
+                ctx.beginPath();
+                ctx.moveTo(4, 4);
+                ctx.lineTo(5 + stride * 0.6, 15);
+                ctx.stroke();
+
+                // Boots / Sandals
+                ctx.fillStyle = (faction.id === 'american' || faction.id === 'british') ? '#0f172a' : '#78350f';
+                ctx.beginPath();
+                ctx.arc(-5 - stride * 0.6, 16, 3.2, 0, Math.PI * 2);
+                ctx.arc(5 + stride * 0.6, 16, 3.2, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Torso / Period Uniform or Tunic
+                ctx.fillStyle = faction.coatColor;
+                ctx.beginPath();
+                ctx.roundRect(-10, -8, 20, 16, 5);
+                ctx.fill();
+                ctx.strokeStyle = faction.coatTrim;
+                ctx.lineWidth = 1.6;
+                ctx.stroke();
+
+                // Uniform Crossbelts / Sashes / Egyptian Collar
+                if (faction.id === 'american' || faction.id === 'british') {
+                    ctx.strokeStyle = '#f8fafc';
+                    ctx.lineWidth = 2.2;
+                    ctx.beginPath();
+                    ctx.moveTo(-8, -7);
+                    ctx.lineTo(8, 7);
+                    ctx.moveTo(8, -7);
+                    ctx.lineTo(-8, 7);
+                    ctx.stroke();
+                } else if (faction.id === 'hebrews') {
+                    ctx.strokeStyle = '#0284c7';
+                    ctx.lineWidth = 3.2;
+                    ctx.beginPath();
+                    ctx.moveTo(-7, -7);
+                    ctx.lineTo(7, 7);
+                    ctx.stroke();
+                } else if (faction.id === 'egyptians') {
+                    ctx.strokeStyle = '#eab308';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.arc(0, -7, 7, 0.1 * Math.PI, 0.9 * Math.PI);
+                    ctx.stroke();
+                }
+
+                // Period Weapon (Musket, Shepherd Staff, or Curved Khopesh)
+                ctx.save();
+                ctx.translate(dirSign * 9, 0);
+                if (faction.weaponType === 'musket') {
+                    ctx.strokeStyle = '#451a03';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.moveTo(0, 6);
+                    ctx.lineTo(dirSign * 14, -14);
+                    ctx.stroke();
+                    // Bayonet tip
+                    ctx.strokeStyle = '#cbd5e1';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(dirSign * 14, -14);
+                    ctx.lineTo(dirSign * 18, -20);
+                    ctx.stroke();
+                } else if (faction.weaponType === 'staff') {
+                    ctx.strokeStyle = '#78350f';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.moveTo(0, 14);
+                    ctx.lineTo(dirSign * 4, -22);
+                    ctx.stroke();
+                } else if (faction.weaponType === 'khopesh') {
+                    ctx.strokeStyle = '#f59e0b';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.moveTo(0, 2);
+                    ctx.quadraticCurveTo(dirSign * 14, -4, dirSign * 10, -14);
+                    ctx.stroke();
+                }
+                ctx.restore();
+
+                // Head
+                ctx.fillStyle = unit.skinColor;
+                ctx.beginPath();
+                ctx.arc(0, -15, 7.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Eyes
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.arc(dirSign * 2.5 - 1.5, -15.5, 1.1, 0, Math.PI * 2);
+                ctx.arc(dirSign * 2.5 + 2.2, -15.5, 1.1, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Period Headgear
+                if (faction.hatType === 'tricorne') {
+                    ctx.fillStyle = '#0f172a';
+                    ctx.beginPath();
+                    ctx.moveTo(-12, -18);
+                    ctx.quadraticCurveTo(0, -28, 12, -18);
+                    ctx.lineTo(7, -15);
+                    ctx.lineTo(-7, -15);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.strokeStyle = '#eab308';
+                    ctx.lineWidth = 1.2;
+                    ctx.stroke();
+                } else if (faction.hatType === 'bearskin') {
+                    ctx.fillStyle = '#1c1917';
+                    ctx.beginPath();
+                    ctx.roundRect(-6.5, -31, 13, 14, 5);
+                    ctx.fill();
+                    ctx.strokeStyle = '#eab308';
+                    ctx.lineWidth = 1.2;
+                    ctx.stroke();
+                } else if (faction.hatType === 'headwrap') {
+                    ctx.fillStyle = '#f8fafc';
+                    ctx.beginPath();
+                    ctx.arc(0, -16, 8.2, Math.PI, 0);
+                    ctx.fill();
+                    ctx.strokeStyle = '#0284c7';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(-8, -17);
+                    ctx.lineTo(8, -17);
+                    ctx.stroke();
+                } else if (faction.hatType === 'nemes') {
+                    ctx.fillStyle = '#1d4ed8';
+                    ctx.beginPath();
+                    ctx.moveTo(-9, -11);
+                    ctx.quadraticCurveTo(0, -27, 9, -11);
+                    ctx.lineTo(6, -15);
+                    ctx.lineTo(-6, -15);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.strokeStyle = '#eab308';
+                    ctx.lineWidth = 1.5;
+                    ctx.stroke();
+                }
+
+                // Historical Nameplate
+                const labelText = unit.playerSlot === 'p1'
+                    ? `★ ${unit.name}`
+                    : (unit.playerSlot === 'p2' ? `★ ${unit.name}` : unit.name);
+                ctx.font = unit.isPlayer ? '700 11px Inter, sans-serif' : '600 10px Inter, sans-serif';
+                const textW = ctx.measureText(labelText).width;
+
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+                ctx.beginPath();
+                ctx.roundRect(-textW / 2 - 6, -45, textW + 12, 16, 6);
+                ctx.fill();
+
+                ctx.fillStyle = unit.isPlayer
+                    ? (unit.playerSlot === 'p2' ? '#fda4af' : '#fde047')
+                    : (unit.team === 'left' ? '#93c5fd' : '#fecdd3');
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(labelText, 0, -37);
+
+                ctx.restore();
+            });
+        }
+
+        function drawParticlesAndText() {
+            gameState.particles.forEach(p => {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            });
+
+            gameState.floatingTexts.forEach(ft => {
+                ctx.save();
+                ctx.globalAlpha = Math.min(1, ft.life);
+                ctx.font = '800 13px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = '#0f172a';
+                ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+                ctx.fillStyle = ft.color;
+                ctx.fillText(ft.text, ft.x, ft.y);
+                ctx.restore();
+            });
+        }
+
+        function drawMinimap() {
+            if (!gameState.running) return;
+            const mapW = 176;
+            const mapH = 104;
+            const padX = canvas.width - mapW - 14;
+            const padY = canvas.height - mapH - 14;
+
+            if (canvas.width < 640) return;
+
+            ctx.save();
+            ctx.translate(padX, padY);
+
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+            ctx.beginPath();
+            ctx.roundRect(-4, -4, mapW + 8, mapH + 8, 12);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            ctx.fillStyle = gameState.leftFaction.turfBase;
+            ctx.fillRect(0, 0, mapW / 2, mapH);
+            ctx.fillStyle = gameState.rightFaction.turfBase;
+            ctx.fillRect(mapW / 2, 0, mapW / 2, mapH);
+
+            ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(mapW / 2, 0);
+            ctx.lineTo(mapW / 2, mapH);
+            ctx.stroke();
+
+            const scaleX = mapW / WORLD_WIDTH;
+            const scaleY = mapH / WORLD_HEIGHT;
+
+            // Relics
+            gameState.relics.forEach(r => {
+                if (!r.active) return;
+                ctx.fillStyle = '#22d3ee';
+                ctx.beginPath();
+                ctx.arc(r.x * scaleX, r.y * scaleY, 2.5, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // Units
+            gameState.units.forEach(u => {
+                if (u.awaitingRespawnQuiz) return;
+                ctx.fillStyle = u.isPlayer ? '#facc15' : (u.team === 'left' ? '#60a5fa' : '#fb7185');
+                ctx.beginPath();
+                ctx.arc(u.x * scaleX, u.y * scaleY, u.isPlayer ? 3.5 : 2.3, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // Flags
+            ['left', 'right'].forEach(side => {
+                const f = gameState.flags[side];
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(f.x * scaleX - 2.5, f.y * scaleY - 2.5, 5, 5);
+            });
+
+            ctx.restore();
+        }
+
+        function render() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            ctx.save();
+            ctx.translate(-gameState.camera.x, -gameState.camera.y);
+
+            drawBattlefield();
+            drawBases();
+            drawObstacles();
+            drawRelics();
+            drawFlags();
+            drawUnits();
+            drawParticlesAndText();
+
+            ctx.restore();
+
+            drawMinimap();
+        }
+
+        // ==========================================
+        // 11. INPUT LISTENERS & MAIN LOOP
+        // ==========================================
+        window.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+
+            // Keyboard shortcuts for Trivia Modal (1-4 for P1, 7-0 for P2)
+            if (gameState.activeTrivia) {
+                const slot = gameState.activeTrivia.unit.playerSlot;
+                if (slot === 'p2') {
+                    if (e.code === 'Digit7') submitTriviaAnswer(0);
+                    if (e.code === 'Digit8') submitTriviaAnswer(1);
+                    if (e.code === 'Digit9') submitTriviaAnswer(2);
+                    if (e.code === 'Digit0') submitTriviaAnswer(3);
+                } else {
+                    if (e.code === 'Digit1') submitTriviaAnswer(0);
+                    if (e.code === 'Digit2') submitTriviaAnswer(1);
+                    if (e.code === 'Digit3') submitTriviaAnswer(2);
+                    if (e.code === 'Digit4') submitTriviaAnswer(3);
+                }
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+        });
+
+        canvas.addEventListener('touchstart', (e) => {
+            if (!gameState.running || e.touches.length === 0) return;
+            const t = e.touches[0];
+            pointer.active = true;
+            pointer.startX = t.clientX;
+            pointer.startY = t.clientY;
+            pointer.currX = t.clientX;
+            pointer.currY = t.clientY;
+            pointer.dx = 0;
+            pointer.dy = 0;
+        }, { passive: true });
+
+        canvas.addEventListener('touchmove', (e) => {
+            if (!pointer.active || e.touches.length === 0) return;
+            const t = e.touches[0];
+            pointer.currX = t.clientX;
+            pointer.currY = t.clientY;
+            pointer.dx = pointer.currX - pointer.startX;
+            pointer.dy = pointer.currY - pointer.startY;
+        }, { passive: true });
+
+        canvas.addEventListener('touchend', () => {
+            pointer.active = false;
+            pointer.dx = 0;
+            pointer.dy = 0;
+        });
+
+        const sprintBtn = document.getElementById('sprintBtn');
+        sprintBtn.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            keys['Space'] = true;
+        });
+        sprintBtn.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            keys['Space'] = false;
+        });
+
+        document.getElementById('startGameBtn').addEventListener('click', startGame);
+        document.getElementById('playAgainBtn').addEventListener('click', startGame);
+        document.getElementById('changeTeamsBtn').addEventListener('click', () => {
+            document.getElementById('endModal').classList.add('hidden');
+            document.getElementById('hudOverlay').classList.add('hidden');
+            document.getElementById('bottomHud').classList.add('hidden');
+            document.getElementById('startModal').classList.remove('hidden');
+        });
+        document.getElementById('menuBtn').addEventListener('click', () => {
+            gameState.running = false;
+            closeTriviaModal();
+            document.getElementById('hudOverlay').classList.add('hidden');
+            document.getElementById('bottomHud').classList.add('hidden');
+            document.getElementById('startModal').classList.remove('hidden');
+        });
+
+        let lastTimestamp = 0;
+        function gameLoop(timestamp) {
+            if (!lastTimestamp) lastTimestamp = timestamp;
+            const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
+            lastTimestamp = timestamp;
+
+            if (gameState.running) {
+                update(dt);
+                render();
+            } else {
+                // Draw idle background preview behind modals
+                if (gameState.obstacles.length === 0) {
+                    buildBattlefield();
+                    resetFlagsToHome();
+                }
+                render();
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        window.onload = function () {
+            renderSetupUI();
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
