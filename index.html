@@ -1033,6 +1033,10 @@
         let toastTimeout;
 
         function showView(viewName) {
+            // Automatically cancel and reset the game if leaving the Game view
+            if (viewName !== 'game' && typeof resetGameOnExit === 'function') {
+                resetGameOnExit();
+            }
             const views = ['home', 'comparison', 'game', 'source'];
             views.forEach(v => {
                 const el = document.getElementById(`view-${v}`);
@@ -1353,6 +1357,8 @@
             constructor() {
                 this.ctx = null;
                 this.muted = false;
+                this.musicTimer = null;
+                this.musicStep = 0;
             }
             init() {
                 if (!this.ctx) {
@@ -1388,9 +1394,40 @@
                 setTimeout(() => this.playTone(660, 'triangle', 0.18, 0.15), 90);
             }
             flagCapture() {
-                [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
-                    setTimeout(() => this.playTone(f, 'triangle', 0.22, 0.16), idx * 95);
+                // Celebratory fanfare chord progression when scoring a flag
+                const fanfare = [
+                    { f: 523.25, t: 0, d: 0.18 },
+                    { f: 659.25, t: 100, d: 0.18 },
+                    { f: 783.99, t: 200, d: 0.22 },
+                    { f: 1046.5, t: 320, d: 0.45 },
+                    { f: 659.25, t: 320, d: 0.45 },
+                    { f: 523.25, t: 320, d: 0.45 }
+                ];
+                fanfare.forEach(note => {
+                    setTimeout(() => this.playTone(note.f, 'triangle', note.d, 0.16), note.t);
                 });
+            }
+            startMusic() {
+                this.stopMusic();
+                if (this.muted) return;
+                // Gentle looping historical march / adventure melody
+                const melody = [261.63, 329.63, 392.00, 329.63, 293.66, 349.23, 392.00, 261.63];
+                const bass = [130.81, 130.81, 146.83, 146.83, 164.81, 164.81, 130.81, 130.81];
+                this.musicStep = 0;
+                this.musicTimer = setInterval(() => {
+                    if (this.muted) return;
+                    const mFreq = melody[this.musicStep % melody.length];
+                    const bFreq = bass[this.musicStep % bass.length];
+                    this.playTone(mFreq, 'sine', 0.38, 0.045);
+                    this.playTone(bFreq, 'triangle', 0.42, 0.03);
+                    this.musicStep++;
+                }, 460);
+            }
+            stopMusic() {
+                if (this.musicTimer) {
+                    clearInterval(this.musicTimer);
+                    this.musicTimer = null;
+                }
             }
             tagged() {
                 this.playTone(300, 'sawtooth', 0.28, 0.14, 110);
@@ -1801,9 +1838,35 @@
             resizeCanvas();
             buildMapLayout();
             spawnEntities();
+            sfx.startMusic();
             state.lastTime = performance.now();
             requestAnimationFrame(gameLoop);
         }
+
+        function resetGameOnExit() {
+            state.running = false;
+            sfx.stopMusic();
+            state.scores = { 1: 0, 2: 0 };
+            state.flags = {};
+            state.powerups = [];
+            state.particles = [];
+            state.floatingTexts = [];
+            state.entities = [];
+            state.keys = {};
+            state.activeTrivia = { 1: null, 2: null };
+            state.triviaQueues = {};
+            const p1Trivia = document.getElementById('p1TriviaModal');
+            const p2Trivia = document.getElementById('p2TriviaModal');
+            const hud = document.getElementById('hudBar');
+            const setup = document.getElementById('setupModal');
+            const victory = document.getElementById('victoryModal');
+            if (p1Trivia) p1Trivia.classList.add('hidden');
+            if (p2Trivia) p2Trivia.classList.add('hidden');
+            if (hud) hud.classList.add('hidden');
+            if (victory) victory.classList.add('hidden');
+            if (setup) setup.classList.remove('hidden');
+        }
+        window.resetGameOnExit = resetGameOnExit;
 
         function updateHUD() {
             document.getElementById('p1Score').textContent = `${state.scores[1]} / ${CONFIG.winScore}`;
@@ -2018,6 +2081,7 @@
                     updateHUD();
                     if (state.scores[e.side] >= CONFIG.winScore) {
                         state.running = false;
+                        sfx.stopMusic();
                         const winTeam = e.side === 1 ? state.p1Team : state.p2Team;
                         document.getElementById('winnerTitle').textContent = `PLAYER ${e.side} WINS!`;
                         document.getElementById('winnerSubtitle').textContent = `${TEAMS[winTeam].name} captured ${CONFIG.winScore} banners!`;
@@ -2781,21 +2845,18 @@
         document.getElementById('startGameBtn').addEventListener('click', startBattle);
         document.getElementById('playAgainBtn').addEventListener('click', startBattle);
         document.getElementById('restartBtn').addEventListener('click', () => {
-            state.running = false;
-            document.getElementById('hudBar').classList.add('hidden');
-            document.getElementById('setupModal').classList.remove('hidden');
+            resetGameOnExit();
             renderTeamSelectionCards();
         });
         document.getElementById('changeTeamsVictoryBtn').addEventListener('click', () => {
-            state.running = false;
-            document.getElementById('victoryModal').classList.add('hidden');
-            document.getElementById('hudBar').classList.add('hidden');
-            document.getElementById('setupModal').classList.remove('hidden');
+            resetGameOnExit();
             renderTeamSelectionCards();
         });
         document.getElementById('muteBtn').addEventListener('click', () => {
             sfx.muted = !sfx.muted;
             document.getElementById('muteBtn').textContent = sfx.muted ? '🔇 Sound OFF' : '🔊 Sound ON';
+            if (sfx.muted) sfx.stopMusic();
+            else if (state.running) sfx.startMusic();
         });
 
         // Initialize team selection cards cleanly on load
